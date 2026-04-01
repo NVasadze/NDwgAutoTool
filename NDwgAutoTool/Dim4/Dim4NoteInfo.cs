@@ -1,10 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace NDwgAutoTool.Dim4
+﻿namespace NDwgAutoTool.Dim4
 {
     public class Dim4NoteInfo
     {

@@ -1,7 +1,5 @@
 ﻿using SldWorks;
 using SwConst;
-using System;
-using System.Collections.Generic;
 
 namespace NDwgAutoTool.Services
 {

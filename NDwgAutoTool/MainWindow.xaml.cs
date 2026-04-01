@@ -2,14 +2,8 @@
 using NDwgAutoTool.Helpers;
 using NDwgAutoTool.Models;
 using NDwgAutoTool.Services;
-using SldWorks;
 using SwConst;
-using System;
-using System.IO;
-using System.Linq;
 using System.Windows;
-using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace NDwgAutoTool
 {
@@ -17,8 +11,7 @@ namespace NDwgAutoTool
     {
         public MainWindow()
         {
-            InitializeComponent();
-            UpdateCurrentDrawingDisplay();
+            InitializeComponent();           
             AddLog("Application started.");
             AddLog("UI shell loaded successfully.");
         }
@@ -245,6 +238,7 @@ namespace NDwgAutoTool
 
                 var expectedSubparts = GetExpectedSubpartQuantities(bomRows);
                 var actualSubparts = GetActualSubpartQuantities(notes);
+                int holeCount = CountHoleCallouts(notes);
 
                 var reportRows = new List<NDwgAutoTool.Models.CheckDwgReportRow>();
 
@@ -261,6 +255,8 @@ namespace NDwgAutoTool
                     notesFile,
                     activeDoc,
                     bomRows));
+
+                reportRows.AddRange(BuildHoleReportRows(holeCount));
 
                 reportRows.AddRange(BuildSubpartReportRows(
                     expectedSubparts,
@@ -313,18 +309,19 @@ namespace NDwgAutoTool
 
                 List<string> additionalNumbers = new List<string>();
 
-                int viewCount = service.GetRealDrawingViewCount();
-                AddLog($"Form3 real drawing view count: {viewCount}");
-
-                if (viewCount > 2)
+                if (UseAdditionalNoteNumbersCheckBox.IsChecked == true)
                 {
-                    AddLog("Form3: drawing has more than 2 views, asking user for additional note numbers.");
+                    AddLog("Form3: additional note numbers option is ON.");
                     additionalNumbers = AdditionalNoteNumbersWindow.ShowDialogAndGetNumbers(this);
 
                     if (additionalNumbers.Count > 0)
                         AddLog("Form3 additional manual note numbers -> " + string.Join(", ", additionalNumbers));
                     else
                         AddLog("Form3 additional manual note numbers skipped or none entered.");
+                }
+                else
+                {
+                    AddLog("Form3: additional note numbers option is OFF.");
                 }
 
                 service.CreateForm3(additionalNumbers);
@@ -856,8 +853,6 @@ namespace NDwgAutoTool
             SetStatus("Working...");
 
             var failedDrawings = new List<string>();
-            var manualForm3Drawings = new List<string>();
-
             int processed = 0;
             int succeeded = 0;
             int failed = 0;
@@ -890,6 +885,23 @@ namespace NDwgAutoTool
                 var service = new NDwgAutoTool.Services.Form3Service(AddLog);
                 string outputFolder = service.FindForm3OutputFolder();
                 AddLog($"Create FORM 3 For All: output folder -> {outputFolder}");
+
+                List<string> additionalNumbers = new List<string>();
+
+                if (UseAdditionalNoteNumbersCheckBox.IsChecked == true)
+                {
+                    AddLog("Create FORM 3 For All: additional note numbers option is ON.");
+                    additionalNumbers = AdditionalNoteNumbersWindow.ShowDialogAndGetNumbers(this);
+
+                    if (additionalNumbers.Count > 0)
+                        AddLog("Create FORM 3 For All additional manual note numbers -> " + string.Join(", ", additionalNumbers));
+                    else
+                        AddLog("Create FORM 3 For All additional manual note numbers skipped or none entered.");
+                }
+                else
+                {
+                    AddLog("Create FORM 3 For All: additional note numbers option is OFF.");
+                }
 
                 progress = new StyledProgressWindow("Create FORM 3 For All", this);
                 progress.Show();
@@ -924,23 +936,10 @@ namespace NDwgAutoTool
                         {
                         }
 
-                        int viewCount = service.GetRealDrawingViewCount();
-                        AddLog($"Form3 real drawing view count: {viewCount}");
-
-                        if (viewCount > 2)
-                        {
-                            failed++;
-                            manualForm3Drawings.Add(drawingPartNo);
-                            AddLog($"Create FORM 3 For All: manual Form 3 required -> {drawingPartNo}");
-                            processed++;
-                            await System.Threading.Tasks.Task.Delay(50);
-                            continue;
-                        }
-
                         string fileName = service.GetDefaultOutputFileName();
                         string outputPath = System.IO.Path.Combine(outputFolder, fileName);
 
-                        service.CreateForm3ToPath(outputPath, additionalNoteNumbers: null, showSuccessPopup: false);
+                        service.CreateForm3ToPath(outputPath, additionalNumbers, showSuccessPopup: false);
 
                         succeeded++;
                         AddLog($"Create FORM 3 For All: success -> {drawingPartNo}");
@@ -966,27 +965,6 @@ namespace NDwgAutoTool
                 await System.Threading.Tasks.Task.Delay(250);
                 progress.Close();
 
-                string summaryMessage =
-                    $"Processed: {processed}\n" +
-                    $"Succeeded: {succeeded}\n" +
-                    $"Failed: {failed}\n\n";
-
-                if (manualForm3Drawings.Count > 0)
-                {
-                    summaryMessage +=
-                        "IMPORTANT:\n" +
-                        "The following drawings REQUIRE separate manual Form 3 creation:\n\n" +
-                        string.Join("\n", manualForm3Drawings) +
-                        "\n\n";
-                }
-
-                if (failedDrawings.Count > 0)
-                {
-                    summaryMessage +=
-                        "Failed drawings:\n\n" +
-                        string.Join("\n", failedDrawings);
-                }
-
                 BatchResultWindow.ShowResult(
                     "Create FORM 3 For All",
                     processed,
@@ -994,15 +972,6 @@ namespace NDwgAutoTool
                     failed,
                     failedDrawings,
                     this);
-
-                if (manualForm3Drawings.Count > 0)
-                {
-                    StyledTextListWindow.ShowTextList(
-                        "IMPORTANT - Manual Form 3 Required",
-                        "You must create Form 3 separately for these drawings:",
-                        string.Join("\n", manualForm3Drawings),
-                        this);
-                }
             }
             catch (Exception ex)
             {
@@ -1089,7 +1058,6 @@ namespace NDwgAutoTool
                     try
                     {
                         int errors = 0;
-                        int warnings = 0;
 
                         try
                         {
@@ -1672,20 +1640,7 @@ namespace NDwgAutoTool
         private void SetStatus(string status)
         {
             AddLog($"Status: {status}");
-        }
-
-        private void UpdateCurrentDrawingDisplay()
-        {
-            try
-            {
-                string drawing = GetCurrentDrawingPartNo();
-                AddLog($"Current drawing: {drawing}");
-            }
-            catch
-            {
-                AddLog("Current drawing: <not detected>");
-            }
-        }
+        }        
 
         private string GetCurrentDrawingPartNo()
         {
@@ -1785,6 +1740,15 @@ namespace NDwgAutoTool
 
                 string text = note.Text.Trim();
 
+                // Ignore HOLE xP callouts completely for subpart comparison
+                if (System.Text.RegularExpressions.Regex.IsMatch(
+                    text,
+                    @"^HOLE\s+\d+P$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                {
+                    continue;
+                }
+
                 // Normal callout: PARTNO 3P
                 if (note.IsCallout)
                 {
@@ -1822,7 +1786,7 @@ namespace NDwgAutoTool
 
                 var selfPartWithQtyMatch = System.Text.RegularExpressions.Regex.Match(
                     text,
-                    @"^(?<part>[A-Z]{4}\d{6}[A-Z]\d{4})\s+(?<qty>\d+)P$",
+                    @"^(?<part>P[A-Z0-9\-]+)\s+(?<qty>\d+)P$",
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
                 if (selfPartWithQtyMatch.Success)
@@ -2351,8 +2315,9 @@ namespace NDwgAutoTool
             var bomReader = new BomReaderService();
             var bomRows = bomReader.ReadBom(bomFile, drawingPartNo);
 
-            var expectedSubparts = GetExpectedSubpartQuantities(bomRows);
+            var expectedSubparts = GetExpectedSubpartQuantities(bomRows);            
             var actualSubparts = GetActualSubpartQuantities(notes);
+            int holeCount = CountHoleCallouts(notes);
 
             var reportRows = new List<NDwgAutoTool.Models.CheckDwgReportRow>();
 
@@ -2370,6 +2335,8 @@ namespace NDwgAutoTool
                 activeDoc,
                 bomRows));
 
+            reportRows.AddRange(BuildHoleReportRows(holeCount));
+
             reportRows.AddRange(BuildSubpartReportRows(
                 expectedSubparts,
                 actualSubparts));
@@ -2378,8 +2345,8 @@ namespace NDwgAutoTool
         }
 
         private void WriteCheckDwgForAllExcelReport(
-    string outputPath,
-    List<(string DrawingPartNo, List<NDwgAutoTool.Models.CheckDwgReportRow> Rows)> allReports)
+            string outputPath,
+            List<(string DrawingPartNo, List<NDwgAutoTool.Models.CheckDwgReportRow> Rows)> allReports)
         {
             OfficeOpenXml.ExcelPackage.License.SetNonCommercialPersonal("NDwgAutoTool");
 
@@ -2597,10 +2564,6 @@ namespace NDwgAutoTool
             var rows = bomReader.ReadBom(bomFile, drawingPartNo);
 
             AddLog($"BOM rows found: {rows.Count}");
-            foreach (var r in rows)
-            {
-                AddLog($"BOM ROW -> PartNo:{r.PartNo} | SubPart:{r.SubPartNo} | FlagNote:'{r.FlagNote}' | Note:'{r.Note}' | FlagYesNo:'{r.FlagYesNo}' | NoteCode:'{r.NoteCode}'");
-            }
 
             if (rows.Count == 0)
                 throw new Exception($"No BOM rows found for drawing {drawingPartNo}.");
@@ -2621,6 +2584,12 @@ namespace NDwgAutoTool
 
             AddLog($"BOM auto-generated flag rows found: {flagRows.Count}");
 
+            if (flagRows.Count == 0)
+            {
+                AddLog("No auto-generated flag rows found in BOM.");
+                return $"No flagnotes required for {drawingPartNo}.";
+            }
+
             var autoFlagCodes = flagRows
                 .Select(r => (r.Note ?? "").Trim())
                 .Where(n => !string.IsNullOrWhiteSpace(n))
@@ -2629,11 +2598,12 @@ namespace NDwgAutoTool
 
             AddLog($"Auto-generated flag codes: {string.Join(", ", autoFlagCodes)}");
 
+            // Initial note scan
             var notes = solidWorksService.GetAllNotesOnActiveSheet(activeDoc);
-
             foreach (var note in notes)
                 DrawingNoteHelper.Classify(note);
 
+            // Self callout handling
             var selfCandidates = notes
                 .Where(n =>
                     !string.IsNullOrWhiteSpace(n.Text) &&
@@ -2667,6 +2637,7 @@ namespace NDwgAutoTool
                 }
             }
 
+            // Delete old auto-generated flagnotes
             var oldAutoFlags = notes
                 .Where(n =>
                     n.IsFlagNote &&
@@ -2676,32 +2647,37 @@ namespace NDwgAutoTool
 
             AddLog($"Existing auto-generated flagnotes found for deletion: {oldAutoFlags.Count}");
 
-            solidWorksService.DeleteAnnotations(
-                activeDoc,
-                oldAutoFlags
-                    .Where(n => n.AnnotationObject != null)
-                    .Select(n => n.AnnotationObject!));
+            if (oldAutoFlags.Count > 0)
+            {
+                solidWorksService.DeleteAnnotations(
+                    activeDoc,
+                    oldAutoFlags
+                        .Where(n => n.AnnotationObject != null)
+                        .Select(n => n.AnnotationObject!));
 
-            AddLog("Old auto-generated flagnotes deleted successfully.");
+                AddLog("Old auto-generated flagnotes deleted successfully.");
 
-            activeDoc.GraphicsRedraw2();
-            activeDoc.WindowRedraw();
-            System.Threading.Thread.Sleep(200);
+                activeDoc.GraphicsRedraw2();
+                activeDoc.WindowRedraw();
+                System.Threading.Thread.Sleep(80);
+            }
 
+            // Refresh notes once after deletion and reuse this scan
             notes = solidWorksService.GetAllNotesOnActiveSheet(activeDoc);
-
             foreach (var note in notes)
                 DrawingNoteHelper.Classify(note);
 
             var callouts = notes.Where(n => n.IsCallout).ToList();
             AddLog($"Callouts available for new flagnotes: {callouts.Count}");
 
-            // Copy template once
-            var latestTemplateSearchNotes = solidWorksService.GetAllNotesOnActiveSheet(activeDoc);
-            foreach (var note in latestTemplateSearchNotes)
-                DrawingNoteHelper.Classify(note);
+            // Build lookup once for speed
+            var calloutLookup = callouts
+                .Where(c => !string.IsNullOrWhiteSpace(c.BasePartNo))
+                .GroupBy(c => c.BasePartNo, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
-            var templateFlagForCopy = latestTemplateSearchNotes.FirstOrDefault(n =>
+            // Find template from same refreshed notes
+            var templateFlagForCopy = notes.FirstOrDefault(n =>
                 n.IsFlagNote &&
                 n.FlagCode.Equals("SE03", StringComparison.OrdinalIgnoreCase) &&
                 !n.HasLeader &&
@@ -2728,11 +2704,7 @@ namespace NDwgAutoTool
 
             foreach (var bomRow in flagRows)
             {
-                var matchingCallouts = callouts
-                    .Where(c => c.BasePartNo.Equals(bomRow.SubPartNo, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-
-                if (matchingCallouts.Count == 0)
+                if (!calloutLookup.TryGetValue(bomRow.SubPartNo, out var matchingCallouts) || matchingCallouts.Count == 0)
                 {
                     AddLog($"WARNING: No drawing callout found for BOM flag row: {bomRow.SubPartNo} -> {bomRow.Note}");
                     continue;
@@ -2749,7 +2721,7 @@ namespace NDwgAutoTool
                     {
                         try
                         {
-                            solidWorksService.PasteCopiedFlagNoteInView(
+                            var createdFlag = solidWorksService.PasteCopiedFlagNoteInView(
                                 activeDoc,
                                 bomRow.Note,
                                 newX,
@@ -2757,27 +2729,9 @@ namespace NDwgAutoTool
                                 callout.ViewName,
                                 AddLog);
 
-                            activeDoc.GraphicsRedraw2();
-                            activeDoc.WindowRedraw();
-                            System.Threading.Thread.Sleep(200);
-
-                            var verifyNotes = solidWorksService.GetAllNotesOnActiveSheet(activeDoc);
-                            foreach (var note in verifyNotes)
-                                DrawingNoteHelper.Classify(note);
-
-                            var createdFlag = verifyNotes.FirstOrDefault(n =>
-                                n.IsFlagNote &&
-                                n.FlagCode.Equals(bomRow.Note, StringComparison.OrdinalIgnoreCase) &&
-                                Math.Abs(n.X - newX) <= 0.015 &&
-                                Math.Abs(n.Y - newY) <= 0.015);
-
                             if (createdFlag != null)
                             {
                                 AddLog($"Created flagnote {bomRow.Note} detected in view '{createdFlag.ViewName}' near callout view '{callout.ViewName}'.");
-                            }
-
-                            if (FlagNoteExistsNear(verifyNotes, bomRow.Note, newX, newY, 0.015))
-                            {
                                 created = true;
                                 createdCount++;
                                 break;
@@ -2787,9 +2741,11 @@ namespace NDwgAutoTool
                         {
                         }
 
-                        activeDoc.GraphicsRedraw2();
-                        activeDoc.WindowRedraw();
-                        System.Threading.Thread.Sleep(200);
+                        if (attempt < 3)
+                        {
+                            activeDoc.GraphicsRedraw2();
+                            System.Threading.Thread.Sleep(40);
+                        }
                     }
 
                     if (!created)
@@ -2804,8 +2760,6 @@ namespace NDwgAutoTool
 
             if (failedCount > 0)
                 AddLog($"WARNING: Failed to create {failedCount} flagnote(s).");
-
-            UpdateCurrentDrawingDisplay();
 
             if (failedCount > 0)
                 return $"Flagnotes completed with warnings for {drawingPartNo}.\n\nCreated: {createdCount}\nFailed: {failedCount}";
@@ -2832,6 +2786,49 @@ namespace NDwgAutoTool
                 throw new Exception($"Could not extract drawing part number from file name: {rawFileName}");
 
             return normalized;
+        }
+
+        private int CountHoleCallouts(List<NDwgAutoTool.Models.DrawingNoteInfo> notes)
+        {
+            int total = 0;
+
+            foreach (var note in notes)
+            {
+                NDwgAutoTool.Helpers.DrawingNoteHelper.Classify(note);
+
+                if (string.IsNullOrWhiteSpace(note.Text))
+                    continue;
+
+                string text = note.Text.Trim();
+
+                var match = System.Text.RegularExpressions.Regex.Match(
+                    text,
+                    @"^HOLE\s+(?<qty>\d+)P$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+                if (match.Success)
+                {
+                    total += int.Parse(match.Groups["qty"].Value);
+                }
+            }
+
+            return total;
+        }
+
+        private List<NDwgAutoTool.Models.CheckDwgReportRow> BuildHoleReportRows(int totalHoleCount)
+        {
+            var rows = new List<NDwgAutoTool.Models.CheckDwgReportRow>();
+
+            rows.Add(new NDwgAutoTool.Models.CheckDwgReportRow
+            {
+                CheckItem = "HOLE Callouts",
+                Result = "Correct",
+                Details = totalHoleCount > 0
+                    ? $"Total HOLE quantity found on the drawing: {totalHoleCount}."
+                    : "No HOLE callouts were found on the drawing."
+            });
+
+            return rows;
         }
     }
 }

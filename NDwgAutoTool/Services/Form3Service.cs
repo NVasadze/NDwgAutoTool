@@ -1,7 +1,5 @@
 ﻿using Microsoft.Win32;
 using NDwgAutoTool.Form3;
-using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -334,23 +332,14 @@ namespace NDwgAutoTool.Services
 
         public string FindForm3OutputFolder()
         {
-            string root = AppDomain.CurrentDomain.BaseDirectory;
+            var fileFinder = new FileFinderService();
+            string? folder = fileFinder.FindForm3Folder();
 
-            var dirs = Directory.GetDirectories(root, "*", SearchOption.AllDirectories);
+            if (string.IsNullOrWhiteSpace(folder))
+                throw new Exception("Could not find a folder named FORM3 or FORM 3 under the configured root folder.");
 
-            foreach (var dir in dirs)
-            {
-                string name = Path.GetFileName(dir).Trim();
-
-                if (name.Equals("FORM3", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("FORM 3", StringComparison.OrdinalIgnoreCase))
-                {
-                    Log($"Form3 output folder found: {dir}");
-                    return dir;
-                }
-            }
-
-            throw new Exception("Could not find a folder named FORM3 or FORM 3 under the program folder.");
+            Log($"Form3 output folder found: {folder}");
+            return folder;
         }
     }
 }

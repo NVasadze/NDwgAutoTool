@@ -137,6 +137,13 @@
                             Click="CreateForm3Button_Click"
                             Style="{StaticResource ActionButtonStyle}"/>
 
+                    <CheckBox x:Name="UseAdditionalNoteNumbersCheckBox"
+                            Content="Use additional note numbers"
+                            Margin="6,0,0,12"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            FontSize="14"
+                            VerticalAlignment="Center"/>
+
                     <Button Content="Create PDF"
                             Click="CreatePdfButton_Click"
                             Style="{StaticResource ActionButtonStyle}"/>

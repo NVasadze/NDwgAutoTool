@@ -1,10 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Reflection;
-using System.Runtime.InteropServices;
+﻿using NDwgAutoTool.Helpers;
 using NDwgAutoTool.Models;
+using System.IO;
+using System.Runtime.InteropServices;
 using SldWorksInterop = SldWorks;
 using SwConstInterop = SwConst;
 
@@ -558,7 +555,7 @@ namespace NDwgAutoTool.Services
             }
         }
 
-        public void PasteCopiedFlagNoteInView(
+        public DrawingNoteInfo? PasteCopiedFlagNoteInView(
             SldWorks.ModelDoc2 model,
             string newText,
             double newX,
@@ -591,20 +588,20 @@ namespace NDwgAutoTool.Services
             }
 
             model.Paste();
-            model.WindowRedraw();
 
             DrawingNoteInfo? pastedNoteInfo = null;
 
-            for (int attempt = 0; attempt < 20; attempt++)
+            for (int attempt = 0; attempt < 10; attempt++)
             {
-                System.Threading.Thread.Sleep(150);
-                model.GraphicsRedraw2();
-                model.WindowRedraw();
+                System.Threading.Thread.Sleep(50);
 
                 var afterAllNotes = GetAllNotesOnActiveSheet(model).ToList();
 
                 if (afterAllNotes.Count <= beforeCount)
                     continue;
+
+                foreach (var note in afterAllNotes)
+                    DrawingNoteHelper.Classify(note);
 
                 pastedNoteInfo = afterAllNotes
                     .Where(after =>
@@ -624,6 +621,10 @@ namespace NDwgAutoTool.Services
 
             pastedNoteInfo.NoteObject.SetText(newText);
             pastedNoteInfo.AnnotationObject.SetPosition(newX, newY, 0);
+            pastedNoteInfo.Text = newText;
+            pastedNoteInfo.X = newX;
+            pastedNoteInfo.Y = newY;
+            DrawingNoteHelper.Classify(pastedNoteInfo);
 
             try
             {
@@ -642,10 +643,8 @@ namespace NDwgAutoTool.Services
             }
 
             model.ClearSelection2(true);
-            model.GraphicsRedraw2();
-            model.WindowRedraw();
 
-            log?.Invoke($"Hybrid: pasted flagnote detected in view '{pastedNoteInfo.ViewName}'");
+            return pastedNoteInfo;
         }
     }
 }

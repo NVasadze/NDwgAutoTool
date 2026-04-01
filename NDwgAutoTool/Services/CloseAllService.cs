@@ -1,8 +1,4 @@
-﻿using SldWorks;
-using System;
-using System.Collections.Generic;
-
-namespace NDwgAutoTool.Services
+﻿namespace NDwgAutoTool.Services
 {
     public class CloseAllService
     {
