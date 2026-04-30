@@ -1,28 +1,32 @@
-﻿<Window x:Class="NDwgAutoTool.AdditionalNoteNumbersWindow"
+<Window x:Class="NDwgAutoTool.StyledBlockChoiceWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Additional Note Numbers"
-        Height="320"
-        Width="560"
+        Title="Confirm"
+        Height="420"
+        Width="660"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResizeWithGrip"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
-        ShowInTaskbar="False">
+        SizeToContent="Manual"
+        ShowInTaskbar="False"
+        Topmost="True"
+        MinWidth="360"
+        MinHeight="220">
+
     <Border Background="#0E1422"
-            BorderBrush="#233455"
-            BorderThickness="1"
-            CornerRadius="18"
-            Padding="18">
+        BorderBrush="#233455"
+        BorderThickness="1"
+        CornerRadius="18"
+        Padding="18"
+        MouseLeftButtonDown="WindowDragArea_MouseLeftButtonDown">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="16"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="10"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="16"/>
+                <RowDefinition Height="12"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="20"/>
                 <RowDefinition Height="Auto"/>
@@ -34,7 +38,8 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Text="Additional Note Numbers"
+                <TextBlock x:Name="TitleTextBlock"
+                           Text="Insert Optional Blocks"
                            FontSize="22"
                            FontWeight="Bold"
                            Foreground="#F5F7FB"
@@ -42,7 +47,7 @@
 
                 <Button x:Name="CloseButton"
                         Grid.Column="1"
-                        Content="✕"
+                        Content="X"
                         Width="34"
                         Height="34"
                         Click="CloseButton_Click"
@@ -80,42 +85,31 @@
             </Grid>
 
             <TextBlock Grid.Row="2"
-                       Text="Enter any additional note numbers separated by commas."
+                       Text="Notes were generated. Select optional block(s) to insert."
                        TextWrapping="Wrap"
-                       FontSize="15"
-                       Foreground="#9FB0D1"/>
+                       FontSize="16"
+                       Foreground="#F5F7FB"/>
 
             <Border Grid.Row="4"
                     Background="#0A1120"
                     BorderBrush="#233455"
                     BorderThickness="1"
                     CornerRadius="12"
-                    Padding="12">
-                <TextBox x:Name="InputTextBox"
-                         Background="Transparent"
-                         BorderThickness="0"
-                         Foreground="#F5F7FB"
-                         FontSize="18"
-                         FontWeight="SemiBold"
-                         VerticalContentAlignment="Center"
-                         Text="2,3"/>
+                    Padding="14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="BlockListPanel"/>
+                </ScrollViewer>
             </Border>
 
-            <TextBlock Grid.Row="6"
-                       Text="Example: 2, 3, 4&#10;Use Skip if there are no extra numbered notes."
-                       TextWrapping="Wrap"
-                       FontSize="14"
-                       Foreground="#9FB0D1"/>
-
-            <StackPanel Grid.Row="8"
+            <StackPanel Grid.Row="6"
                         Orientation="Horizontal"
                         HorizontalAlignment="Right">
-                <Button x:Name="SkipButton"
-                        Content="Skip"
+                <Button x:Name="NoButton"
+                        Content="None"
                         Width="110"
                         Height="42"
                         Margin="0,0,12,0"
-                        Click="SkipButton_Click"
+                        Click="NoButton_Click"
                         Background="#1A2437"
                         BorderBrush="#233455"
                         BorderThickness="1"
@@ -147,7 +141,7 @@
                 </Button>
 
                 <Button x:Name="OkButton"
-                        Content="OK"
+                        Content="Insert"
                         Width="110"
                         Height="42"
                         Click="OkButton_Click"

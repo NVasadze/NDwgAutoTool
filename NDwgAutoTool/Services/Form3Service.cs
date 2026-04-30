@@ -13,7 +13,7 @@ namespace NDwgAutoTool.Services
 
         public Form3Service(Action<string>? log = null)
         {
-            _swService = new Form3SolidWorksService();
+            _swService = new Form3SolidWorksService(log);
             _log = log;
         }
 
@@ -104,9 +104,7 @@ namespace NDwgAutoTool.Services
                 var rows = _swService.BuildRowsForExport(additionalNoteNumbers);
                 Log($"Form3 rows built: {rows.Count}");
 
-                string templatePath = Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    "Type3Output_Template.xls");
+                string templatePath = Path.Combine(AppContext.BaseDirectory, "Type3Output_Template.xls");
 
                 Log($"Form3 template path: {templatePath}");
 
@@ -244,7 +242,7 @@ namespace NDwgAutoTool.Services
                     else
                         wsMain.Cells[pageBaseRow + 5, 5] = partName;
 
-                    wsMain.Cells[pageBaseRow + 2, 10] = $"Sheet {pageIndex + 1} of {totalPages}";
+                    wsMain.Cells[pageBaseRow + 2, 10] = $"Sheet {pageIndex + 1} of _{totalPages}";
 
                     int startIndex = pageIndex * rowsPerPage;
                     int endIndex = Math.Min(startIndex + rowsPerPage, rows.Count);

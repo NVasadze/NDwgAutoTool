@@ -1,5 +1,7 @@
 ﻿using OfficeOpenXml;
 using NDwgAutoTool.Models;
+using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace NDwgAutoTool.Services
@@ -29,10 +31,11 @@ namespace NDwgAutoTool.Services
 
                 if (partNo.Equals(drawingPartNo, StringComparison.OrdinalIgnoreCase))
                 {
-                    var subPart = worksheet.Cells[row, 4].Text.Trim();   // D
-                    var qtyText = worksheet.Cells[row, 6].Text.Trim();   // F
-                    var flagYesNo = worksheet.Cells[row, 9].Text.Trim(); // I
-                    var noteCode = worksheet.Cells[row, 10].Text.Trim(); // J
+                    var subPart = worksheet.Cells[row, 4].Text.Trim();       // D
+                    var nomenclature = worksheet.Cells[row, 5].Text.Trim();  // E
+                    var qtyText = worksheet.Cells[row, 6].Text.Trim();       // F
+                    var flagYesNo = worksheet.Cells[row, 9].Text.Trim();     // I
+                    var noteCode = worksheet.Cells[row, 10].Text.Trim();     // J
 
                     int.TryParse(qtyText, out int qty);
 
@@ -40,9 +43,12 @@ namespace NDwgAutoTool.Services
                     {
                         PartNo = partNo,
                         SubPartNo = subPart,
+                        Nomenclature = nomenclature,
                         Quantity = qty,
                         FlagYesNo = flagYesNo,
                         NoteCode = noteCode,
+
+                        // backward compatibility for older logic
                         FlagNote = flagYesNo,
                         Note = noteCode
                     });

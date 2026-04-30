@@ -19,8 +19,7 @@ namespace NDwgAutoTool.Services
                 if (!string.IsNullOrWhiteSpace(_cachedRootFolder) && Directory.Exists(_cachedRootFolder))
                     return _cachedRootFolder;
 
-                string exeFolder = AppDomain.CurrentDomain.BaseDirectory;
-                string configPath = Path.Combine(exeFolder, "NetworkRootPath.txt");
+                string configPath = Path.Combine(AppContext.BaseDirectory, "NetworkRootPath.txt");
 
                 if (File.Exists(configPath))
                 {
@@ -33,8 +32,8 @@ namespace NDwgAutoTool.Services
                     }
                 }
 
-                // fallback: local exe folder
-                _cachedRootFolder = exeFolder;
+                // fallback
+                _cachedRootFolder = AppDomain.CurrentDomain.BaseDirectory;
                 return _cachedRootFolder;
             }
         }

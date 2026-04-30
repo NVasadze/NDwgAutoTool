@@ -159,7 +159,7 @@ namespace NDwgAutoTool.Form3
             }
 
             if (refModel != null)
-                return CleanPartNumber(refModel.GetTitle());
+                return CleanPartNumber(System.IO.Path.GetFileNameWithoutExtension(refModel.GetTitle()));
 
             return string.Empty;
         }
@@ -609,14 +609,30 @@ namespace NDwgAutoTool.Form3
             return 0;
         }
 
-        public string FormatRequirement(double nominalMm)
+        public string FormatRequirement(string displayText, double nominalMm)
         {
             double tol = GetGeneralToleranceMm(nominalMm);
 
             if (nominalMm == 0)
                 return "";
 
-            return nominalMm.ToString("0.###", CultureInfo.InvariantCulture)
+            string text = (displayText ?? "").Trim().ToUpperInvariant();
+
+            // Remove REF if it somehow appears
+            text = text.Replace("REF", "").Trim();
+
+            // Take only the first numeric value from the displayed text
+            Match m = Regex.Match(text, @"[-+]?\d+(\.\d+)?");
+            if (!m.Success)
+                return "";
+
+            string nominalText = m.Value;
+
+            // If drawing shows whole number like 901, write 901.0 in Form 3
+            if (!nominalText.Contains("."))
+                nominalText += ".0";
+
+            return nominalText
                    + " ±"
                    + tol.ToString("0.###", CultureInfo.InvariantCulture);
         }
@@ -659,11 +675,16 @@ namespace NDwgAutoTool.Form3
                 if (yInGrid < 0) yInGrid = 0;
                 if (yInGrid > usableHeight) yInGrid = usableHeight;
 
-                double colWidth = usableWidth / columns;
+                const double fixedColWidth = 0.0562; // 56.2 mm in meters
                 double rowHeight = usableHeight / rows;
+                const double epsilon = 0.000001;
 
-                int col = (int)(xInGrid / colWidth) + 1;
-                int row = (int)((usableHeight - yInGrid) / rowHeight) + 1;
+                double xFromLeft = Math.Max(epsilon, Math.Min(usableWidth, xInGrid));
+                double yFromTop = Math.Max(epsilon, Math.Min(usableHeight, usableHeight - yInGrid));
+
+                int col = (int)Math.Ceiling((xFromLeft - epsilon) / fixedColWidth);
+                int row = (int)Math.Ceiling((yFromTop - epsilon) / rowHeight);
+
 
                 if (col < 1) col = 1;
                 if (col > columns) col = columns;
@@ -698,17 +719,27 @@ namespace NDwgAutoTool.Form3
         {
             List<Form3Row> result = new List<Form3Row>();
 
-            // regular note rows first
+            var nearbyBlockNames = GetNearbyBlockNamesFromDrawing();
+
+            if (nearbyBlockNames.Count == 0)
+            {
+                Log("Form3 nearby block scan: no nearby blocks found.");
+            }
+            else
+            {
+                Log("Form3 nearby block scan found:");
+                foreach (string name in nearbyBlockNames)
+                    Log("Form3 nearby block -> " + name);
+            }
+
             result.AddRange(BuildNoteRowsFromActualNoteBlock());
-
-            // then manual extra note-number rows like 2,3,4
-            result.AddRange(BuildAdditionalManualNoteRows(additionalNoteNumbers));
-
-            // then dimensions
+            result.AddRange(BuildAdditionalRowsFromNearbyBlocks(nearbyBlockNames));
             result.AddRange(BuildDimensionRowsForExport());
 
             return result;
         }
+
+
 
         private List<Form3Row> BuildAdditionalManualNoteRows(List<string>? additionalNoteNumbers)
         {
@@ -731,7 +762,7 @@ namespace NDwgAutoTool.Form3
                 {
                     CharNo = pageCode + "-3",
                     ReferenceLocation = fixedLocation,
-                    Designator = "NOTE",
+                    Designator = "注記",
                     Requirement = clean
                 });
             }
@@ -780,7 +811,7 @@ namespace NDwgAutoTool.Form3
                 {
                     CharNo = pageCode + "-3",
                     ReferenceLocation = fixedLocation,
-                    Designator = "NOTE",
+                    Designator = "注記",
                     Requirement = "1-" + code
                 });
             }
@@ -894,13 +925,18 @@ namespace NDwgAutoTool.Form3
                 DimensionInfo? nearestDim = FindNearestDimension(characteristic, dims);
                 if (nearestDim != null && !nearestDim.IsRef)
                 {
-                    string requirement = FormatRequirement(nearestDim.NominalMm);
+                    string requirement = FormatRequirement(nearestDim.DisplayText, nearestDim.NominalMm);
+
+                    double locationX = characteristic.X - 0.0200;
+                    double locationY = characteristic.Y;
+
+                    string characteristicLocation = GetGridLocation(locationX, locationY);
 
                     result.Add(new Form3Row
                     {
                         CharNo = pageCode + "-" + characteristic.CharacteristicNumber.ToString(),
-                        ReferenceLocation = nearestDim.Location,
-                        Designator = "DIMENSION",
+                        ReferenceLocation = characteristicLocation,
+                        Designator = "寸法",
                         Requirement = requirement
                     });
                 }
@@ -978,6 +1014,231 @@ namespace NDwgAutoTool.Form3
             }
 
             return count;
-        }        
+        }
+
+        private readonly Action<string>? _log;
+
+        public Form3SolidWorksService(Action<string>? log = null)
+        {
+            _log = log;
+        }
+
+        private void Log(string message)
+        {
+            _log?.Invoke(message);
+        }
+
+        private List<string> GetNearbyBlockNamesFromDrawing()
+        {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var model = GetActiveModel();
+            if (model == null)
+                return result.OrderBy(x => x).ToList();
+
+            var pickPoints = new List<(double X, double Y)>
+    {
+        (0.0598867427928131, 0.0224488902434242),
+        (0.0600, 0.0225),
+        (0.0550, 0.0200),
+        (0.0700, 0.0250),
+
+        (0.0400, 0.0180),
+        (0.0450, 0.0180),
+        (0.0500, 0.0180),
+        (0.0550, 0.0180),
+        (0.0600, 0.0180),
+        (0.0650, 0.0180),
+        (0.0700, 0.0180),
+        (0.0750, 0.0180),
+
+        (0.0400, 0.0225),
+        (0.0450, 0.0225),
+        (0.0500, 0.0225),
+        (0.0550, 0.0225),
+        (0.0600, 0.0225),
+        (0.0650, 0.0225),
+        (0.0700, 0.0225),
+        (0.0750, 0.0225),
+
+        (0.0400, 0.0270),
+        (0.0450, 0.0270),
+        (0.0500, 0.0270),
+        (0.0550, 0.0270),
+        (0.0600, 0.0270),
+        (0.0650, 0.0270),
+        (0.0700, 0.0270),
+        (0.0750, 0.0270),
+
+        (0.0400, 0.0315),
+        (0.0450, 0.0315),
+        (0.0500, 0.0315),
+        (0.0550, 0.0315),
+        (0.0600, 0.0315),
+        (0.0650, 0.0315),
+        (0.0700, 0.0315),
+        (0.0750, 0.0315)
+    };
+
+            foreach (var pt in pickPoints)
+            {
+                model.ClearSelection2(true);
+
+                bool selected = model.Extension.SelectByID2(
+                    "",
+                    "SUBSKETCHINST",
+                    pt.X,
+                    pt.Y,
+                    0.0,
+                    false,
+                    0,
+                    null,
+                    0);
+
+                if (!selected)
+                    continue;
+
+                var selMgr = model.SelectionManager;
+                if (selMgr == null)
+                {
+                    model.ClearSelection2(true);
+                    continue;
+                }
+
+                object obj = selMgr.GetSelectedObject6(1, -1);
+                if (obj == null)
+                {
+                    model.ClearSelection2(true);
+                    continue;
+                }
+
+                string name = "";
+
+                try
+                {
+                    dynamic inst = obj;
+
+                    // Try definition/file path first
+                    try
+                    {
+                        dynamic def = inst.GetDefinition();
+                        if (def != null)
+                        {
+                            try
+                            {
+                                string fileName = System.IO.Path.GetFileNameWithoutExtension((string)(def.FileName ?? ""));
+                                if (!string.IsNullOrWhiteSpace(fileName))
+                                    name = fileName;
+                            }
+                            catch
+                            {
+                            }
+
+                            if (string.IsNullOrWhiteSpace(name))
+                            {
+                                try
+                                {
+                                    name = def.Name ?? "";
+                                }
+                                catch
+                                {
+                                }
+                            }
+                        }
+                    }
+                    catch
+                    {
+                    }
+
+                    // Fallback to instance name
+                    if (string.IsNullOrWhiteSpace(name))
+                    {
+                        try
+                        {
+                            name = inst.Name ?? "";
+                        }
+                        catch
+                        {
+                            try
+                            {
+                                name = inst.GetName() ?? "";
+                            }
+                            catch
+                            {
+                                name = "";
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    name = "";
+                }
+
+                model.ClearSelection2(true);
+
+                if (!string.IsNullOrWhiteSpace(name))
+                    result.Add(name.Trim());
+            }
+
+            model.ClearSelection2(true);
+            return result.OrderBy(x => x).ToList();
+        }
+        private List<Form3Row> BuildAdditionalRowsFromNearbyBlocks(List<string> nearbyBlockNames)
+        {
+            List<Form3Row> result = new List<Form3Row>();
+
+            string pageCode = GetCurrentPageCode();
+            string fixedLocation = GetFixedNoteReferenceLocation();
+
+            bool add2 = false;
+            bool add3 = false;
+
+            foreach (string rawName in nearbyBlockNames)
+            {
+                string name = (rawName ?? "").Trim().ToUpperInvariant();
+
+                if (string.IsNullOrWhiteSpace(name))
+                    continue;
+
+                if (name.StartsWith("2 & 3", StringComparison.OrdinalIgnoreCase))
+                {
+                    add2 = true;
+                    add3 = true;
+                    continue;
+                }
+
+                if (name.StartsWith("2", StringComparison.OrdinalIgnoreCase) &&
+                    !name.StartsWith("2 & 3", StringComparison.OrdinalIgnoreCase))
+                {
+                    add2 = true;
+                }
+            }
+
+            if (add2)
+            {
+                result.Add(new Form3Row
+                {
+                    CharNo = pageCode + "-3",
+                    ReferenceLocation = fixedLocation,
+                    Designator = "注記",
+                    Requirement = "2"
+                });
+            }
+
+            if (add3)
+            {
+                result.Add(new Form3Row
+                {
+                    CharNo = pageCode + "-3",
+                    ReferenceLocation = fixedLocation,
+                    Designator = "注記",
+                    Requirement = "3"
+                });
+            }
+
+            return result;
+        }
+
     }
 }

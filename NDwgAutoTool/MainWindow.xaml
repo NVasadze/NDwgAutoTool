@@ -3,14 +3,26 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
-        Title="SolidWorks Tool"
+        Title="SolidWorks Tool V2"
         Height="790"
         Width="1280"
-        MinHeight="700"
-        MinWidth="1180"
+        MinHeight="200"
+        MinWidth="340"
         WindowStartupLocation="CenterScreen"
-        Background="#05080F">
+        Background="Transparent"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        AllowsTransparency="False">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            ResizeBorderThickness="8"
+                            CornerRadius="40"
+                            GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
         <SolidColorBrush x:Key="WindowBrush" Color="#05080F"/>
@@ -25,15 +37,16 @@
         <SolidColorBrush x:Key="LogBrush" Color="#0A1120"/>
 
         <Style x:Key="ActionButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="52"/>
+            <Setter Property="Height" Value="50"/>
             <Setter Property="Margin" Value="0,0,0,12"/>
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="Background" Value="{StaticResource ButtonBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource PanelBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -95,186 +108,371 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <Style x:Key="TitleBarButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Background" Value="#1A2437"/>
+            <Setter Property="BorderBrush" Value="#233455"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#F5F7FB"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="#2A3A5F"/>
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#6E9CF0"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="#16213A"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CloseTitleBarButtonStyle" TargetType="Button" BasedOn="{StaticResource TitleBarButtonStyle}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#C93E4D"/>
+                    <Setter Property="BorderBrush" Value="#F07A86"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#9F2C39"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
-    <Grid Background="{StaticResource WindowBrush}" Margin="16">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="300"/>
-            <ColumnDefinition Width="16"/>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="16"/>
-            <ColumnDefinition Width="300"/>
-        </Grid.ColumnDefinitions>
-
-        <!-- Left actions -->
-        <Border Grid.Column="0"
-                Background="{StaticResource PanelBrush}"
+    <Grid Background="Transparent">
+        <Border Background="{StaticResource WindowBrush}"
                 BorderBrush="{StaticResource PanelBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="18"
-                Padding="16">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <TextBlock Text="Actions"
-                               FontSize="24"
-                               FontWeight="Bold"
-                               Foreground="{StaticResource TextBrush}"
-                               Margin="0,0,0,18"/>
-
-                    <Button Content="Create Flagnotes"
-                            Click="CreateFlagnotesButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Attach Dim4"
-                            Click="AttachDim4Button_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Reverse Dim4"
-                            Click="ReverseDim4Button_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Create FORM 3"
-                            Click="CreateForm3Button_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <CheckBox x:Name="UseAdditionalNoteNumbersCheckBox"
-                            Content="Use additional note numbers"
-                            Margin="6,0,0,12"
-                            Foreground="{StaticResource SubtleTextBrush}"
-                            FontSize="14"
-                            VerticalAlignment="Center"/>
-
-                    <Button Content="Create PDF"
-                            Click="CreatePdfButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="CheckDWG"
-                            Click="CheckDwgButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Generate Notes"
-                            Click="GenerateNotesButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Update Signature"
-                            Click="UpdateSignatureButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Fill Title Block"
-                            Click="FillTitleBlockButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"
-                            Margin="0,0,0,0"/>
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
-
-        <!-- Log -->
-        <Border Grid.Column="2"
-                Background="{StaticResource PanelBrush}"
-                BorderBrush="{StaticResource PanelBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="18"
-                Padding="18">
-            <Grid>
+                CornerRadius="20"
+                SnapsToDevicePixels="True">
+            <Grid Background="{StaticResource WindowBrush}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="16"/>
+                    <RowDefinition Height="64"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0">
-                    <TextBlock Text="Log"
-                               FontSize="24"
-                               FontWeight="Bold"
-                               Foreground="{StaticResource TextBrush}"
-                               VerticalAlignment="Center"
-                               DockPanel.Dock="Left"/>
+                <Border Grid.Row="0"
+                        Background="{StaticResource WindowBrush}"
+                        Padding="16,12,16,0">
+                    <Border Background="{StaticResource PanelBrush}"
+                            BorderBrush="{StaticResource PanelBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="14,8"
+                            MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                    <Button Content="Clear Log"
-                            Click="ClearLogButton_Click"
-                            Style="{StaticResource SmallButtonStyle}"
-                            HorizontalAlignment="Right"
-                            DockPanel.Dock="Right"/>
-                </DockPanel>
+                            <TextBlock Text="SolidWorks Tool V2"
+                                       VerticalAlignment="Center"
+                                       Foreground="{StaticResource TextBrush}"
+                                       FontSize="18"
+                                       FontWeight="Bold"/>
 
-                <Border Grid.Row="2"
-                        Background="{StaticResource LogBrush}"
-                        BorderBrush="{StaticResource PanelBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="14"
-                        Padding="12">
-                    <TextBox x:Name="LogTextBox"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             Foreground="{StaticResource TextBrush}"
-                             FontFamily="Consolas"
-                             FontSize="14"
-                             IsReadOnly="True"
-                             TextWrapping="Wrap"
-                             AcceptsReturn="True"
-                             VerticalScrollBarVisibility="Auto"
-                             HorizontalScrollBarVisibility="Auto"/>
+                            <Button Grid.Column="1"
+                                    Content="_"
+                                    Click="MinimizeButton_Click"
+                                    Style="{StaticResource TitleBarButtonStyle}"/>
+
+                            <Button x:Name="MaxRestoreButton"
+                                    Grid.Column="3"
+                                    Content="□"
+                                    Click="MaxRestoreButton_Click"
+                                    Style="{StaticResource TitleBarButtonStyle}"/>
+
+                            <Button Grid.Column="5"
+                                    Content="X"
+                                    Click="CloseWindowButton_Click"
+                                    Style="{StaticResource CloseTitleBarButtonStyle}"/>
+                        </Grid>
+                    </Border>
                 </Border>
+
+                <Grid Grid.Row="1" Background="{StaticResource WindowBrush}" Margin="16,8,16,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="LeftColumn" Width="300"/>
+                        <ColumnDefinition x:Name="LeftSpacerColumn" Width="16"/>
+                        <ColumnDefinition x:Name="MiddleColumn" Width="*"/>
+                        <ColumnDefinition x:Name="RightSpacerColumn" Width="16"/>
+                        <ColumnDefinition x:Name="RightColumn" Width="300"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="LeftPanel"
+                            Grid.Column="0"
+                            Background="{StaticResource PanelBrush}"
+                            BorderBrush="{StaticResource PanelBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="16">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <Button x:Name="ToggleLayoutButton"
+                                        Content="SHOW MORE"
+                                        Click="ToggleLayoutButton_Click"
+                                        Style="{StaticResource SmallButtonStyle}"
+                                        Height="46"
+                                        Background="DeepSkyBlue"
+                                        Margin="0,0,0,18"/>
+
+                                <Button Content="Create Flagnotes"
+                                        Click="CreateFlagnotesButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Attach Dim4"
+                                        Click="AttachDim4Button_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Reverse Dim4"
+                                        Click="ReverseDim4Button_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Apply Selected 2/3"
+                                        Click="ApplySelected23Button_Click"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        Height="42"
+                                        FontSize="15"/>
+
+                                <Button Content="Create FORM 3"
+                                        Click="CreateForm3Button_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Create PDF"
+                                        Click="CreatePdfButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="CheckDWG"
+                                        Click="CheckDwgButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Generate Notes"
+                                        Click="GenerateNotesButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Update Signature"
+                                        Click="UpdateSignatureButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Fill Title Block"
+                                        Click="FillTitleBlockButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        Margin="0,0,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+
+                    <Border x:Name="MiddlePanel"
+                            Grid.Column="2"
+                            Background="{StaticResource PanelBrush}"
+                            BorderBrush="{StaticResource PanelBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="18">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="16"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="110"/>
+                                    <ColumnDefinition Width="110"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBox x:Name="NetworkRootPathTextBox"
+                                         Grid.Column="0"
+                                         Height="40"
+                                         Margin="0,0,12,0"
+                                         VerticalContentAlignment="Center"
+                                         FontSize="14"
+                                         Foreground="#F5F7FB"
+                                         Background="#0A1120"
+                                         BorderBrush="#233455"
+                                         BorderThickness="1"
+                                         Padding="12,0,12,0"
+                                         Text=""/>
+
+                                <Button x:Name="SaveNetworkPathButton"
+                                        Grid.Column="1"
+                                        Width="98"
+                                        Height="40"
+                                        Margin="0,0,12,0"
+                                        Content="Save Path"
+                                        Click="SaveNetworkPathButton_Click"
+                                        Background="#1A2437"
+                                        BorderBrush="#233455"
+                                        BorderThickness="1"
+                                        Foreground="#F5F7FB"
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Border"
+                                                    Background="{TemplateBinding Background}"
+                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                    CornerRadius="12">
+                                                <ContentPresenter HorizontalAlignment="Center"
+                                                                  VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Border" Property="Background" Value="#24324D"/>
+                                                    <Setter TargetName="Border" Property="BorderBrush" Value="#6E9CF0"/>
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Setter TargetName="Border" Property="Background" Value="#16213A"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+
+                                <Button Grid.Column="2"
+                                        Width="110"
+                                        Height="40"
+                                        Content="Clear Log"
+                                        Click="ClearLogButton_Click"
+                                        Background="#1A2437"
+                                        BorderBrush="#233455"
+                                        BorderThickness="1"
+                                        Foreground="#F5F7FB"
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Border"
+                                                    Background="{TemplateBinding Background}"
+                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                    CornerRadius="12">
+                                                <ContentPresenter HorizontalAlignment="Center"
+                                                                  VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Border" Property="Background" Value="#24324D"/>
+                                                    <Setter TargetName="Border" Property="BorderBrush" Value="#6E9CF0"/>
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Setter TargetName="Border" Property="Background" Value="#16213A"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </Grid>
+
+                            <Border Grid.Row="2"
+                                    Background="{StaticResource LogBrush}"
+                                    BorderBrush="{StaticResource PanelBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="14"
+                                    Padding="12">
+                                <TextBox x:Name="LogTextBox"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Foreground="{StaticResource TextBrush}"
+                                         FontFamily="Consolas"
+                                         FontSize="14"
+                                         IsReadOnly="True"
+                                         TextWrapping="Wrap"
+                                         AcceptsReturn="True"
+                                         VerticalScrollBarVisibility="Auto"
+                                         HorizontalScrollBarVisibility="Auto"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <Border x:Name="RightPanel"
+                            Grid.Column="4"
+                            Background="{StaticResource PanelBrush}"
+                            BorderBrush="{StaticResource PanelBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="16">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="For All"
+                                           FontSize="24"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource TextBrush}"
+                                           Margin="0,0,0,18"/>
+
+                                <Button Content="Create Flagnotes For All"
+                                        Click="CreateFlagnotesForAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Attach Dim4 For All"
+                                        Click="AttachDim4ForAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Create FORM 3 For All"
+                                        Click="CreateForm3ForAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Create PDF For All"
+                                        Click="CreatePdfForAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="CheckDWG For All"
+                                        Click="CheckDwgForAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Generate Notes For All"
+                                        Click="GenerateNotesForAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Update Signature For All"
+                                        Click="UpdateSignatureForAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Fill Title Block For All"
+                                        Click="FillTitleBlockForAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Save All"
+                                        Click="SaveAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"/>
+
+                                <Button Content="Close All"
+                                        Click="CloseAllButton_Click"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        Margin="0,0,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
             </Grid>
-        </Border>
-
-        <!-- Right actions -->
-        <Border Grid.Column="4"
-                Background="{StaticResource PanelBrush}"
-                BorderBrush="{StaticResource PanelBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="18"
-                Padding="16">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <TextBlock Text="For All"
-                               FontSize="24"
-                               FontWeight="Bold"
-                               Foreground="{StaticResource TextBrush}"
-                               Margin="0,0,0,18"/>
-
-                    <Button Content="Create Flagnotes For All"
-                            Click="CreateFlagnotesForAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Attach Dim4 For All"
-                            Click="AttachDim4ForAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Create FORM 3 For All"
-                            Click="CreateForm3ForAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Create PDF For All"
-                            Click="CreatePdfForAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="CheckDWG For All"
-                            Click="CheckDwgForAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Generate Notes For All"
-                            Click="GenerateNotesForAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Update Signature For All"
-                            Click="UpdateSignatureForAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Fill Title Block For All"
-                            Click="FillTitleBlockForAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Save All"
-                            Click="SaveAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"/>
-
-                    <Button Content="Close All"
-                            Click="CloseAllButton_Click"
-                            Style="{StaticResource ActionButtonStyle}"
-                            Margin="0,0,0,0"/>
-                </StackPanel>
-            </ScrollViewer>
         </Border>
     </Grid>
 </Window>

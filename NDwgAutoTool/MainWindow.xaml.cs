@@ -4,17 +4,99 @@ using NDwgAutoTool.Models;
 using NDwgAutoTool.Services;
 using SwConst;
 using System.Windows;
+using System.Windows.Input;
 
 namespace NDwgAutoTool
 {
     public partial class MainWindow : Window
     {
+        private void WindowDragArea_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+                WindowMoveResizeHelper.Move(this);
+        }
+
+        private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+        {
+            WindowState = WindowState.Minimized;
+        }
+
+        private void MaxRestoreButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (WindowState == WindowState.Maximized)
+            {
+                WindowState = WindowState.Normal;
+                MaxRestoreButton.Content = "□";
+            }
+            else
+            {
+                WindowState = WindowState.Maximized;
+                MaxRestoreButton.Content = "❐";
+            }
+        }
+
+        private void CloseWindowButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ClickCount == 2)
+            {
+                MaxRestoreButton_Click(sender, new RoutedEventArgs());
+                return;
+            }
+
+            if (e.ButtonState == MouseButtonState.Pressed)
+                DragMove();
+        }
+
+        protected override void OnStateChanged(EventArgs e)
+        {
+            base.OnStateChanged(e);
+
+            if (MaxRestoreButton != null)
+                MaxRestoreButton.Content = WindowState == WindowState.Maximized ? "❐" : "□";
+        }
+
+        private void ApplySelected23Button_Click(object sender, RoutedEventArgs e)
+        {
+            SetLastAction("Apply Selected 2/3");
+            SetStatus("Working...");
+
+            try
+            {
+                var service = new NDwgAutoTool.Dim4.Dim4Service(AddLog);
+                string result = service.ApplySelectedCharacteristicToView();
+
+                AddLog(result);
+                StyledMessageWindow.ShowMessage("Apply Selected 2/3", result, this);
+            }
+            catch (Exception ex)
+            {
+                AddLog("ERROR: " + ex);
+                StyledMessageWindow.ShowMessage("Apply Selected 2/3 Error", ex.Message, this);
+            }
+
+            SetStatus("Ready");
+        }
+
+        private bool _isCompactMode = true;
+        private const string ShowMorePassword = "1234"; // Change this password
+        private bool _showMorePasswordAccepted = false;
+
+
         public MainWindow()
         {
-            InitializeComponent();           
+            InitializeComponent();
+            MaxRestoreButton.Content = WindowState == WindowState.Maximized ? "❐" : "□";
+            LoadNetworkRootPathIntoUi();
+            ApplyCompactLayout();
             AddLog("Application started.");
             AddLog("UI shell loaded successfully.");
         }
+
 
         private bool FlagNoteExistsNear(List<DrawingNoteInfo> notes, string text, double x, double y, double tolerance = 0.01)
         {
@@ -78,8 +160,12 @@ namespace NDwgAutoTool
                     throw new Exception("Could not connect to SolidWorks.");
 
                 string result = GenerateNotesForDrawing(activeDoc, solidWorksService);
+                string optionalBlockResult = InsertOptionalBlocksAfterNotes(activeDoc, solidWorksService);
 
-                StyledMessageWindow.ShowMessage("Generate Notes", result, this);
+                StyledMessageWindow.ShowMessage(
+                    "Generate Notes",
+                    result + "\n\n" + optionalBlockResult,
+                    this);
             }
             catch (Exception ex)
             {
@@ -92,6 +178,40 @@ namespace NDwgAutoTool
 
             SetStatus("Ready");
         }
+
+        private string InsertOptionalBlocksAfterNotes(SldWorks.ModelDoc2 activeDoc, SolidWorksService solidWorksService)
+        {
+            var blockLibraryService = new NoteBlockLibraryService();
+            var optionalBlockFiles = blockLibraryService.GetOptionalBlockFileNames();
+
+            if (optionalBlockFiles.Count == 0)
+            {
+                AddLog("Optional blocks: none found.");
+                return "No optional blocks were available.";
+            }
+
+            var selectedBlockFiles = StyledBlockChoiceWindow.ShowChoice(optionalBlockFiles, this);
+
+            if (selectedBlockFiles.Count == 0)
+            {
+                AddLog("Optional blocks: none selected.");
+                return "No optional blocks were inserted.";
+            }
+
+            var insertedBlocks = new List<string>();
+
+            foreach (string blockFile in selectedBlockFiles)
+            {
+                string blockPath = blockLibraryService.GetBlockFileByName(blockFile);
+                solidWorksService.InsertNoteBlockAtOrigin(activeDoc, blockPath);
+                insertedBlocks.Add(blockFile);
+                AddLog($"Inserted optional block: {blockFile}");
+            }
+
+            return $"Inserted optional block(s): {string.Join(", ", insertedBlocks)}.";
+        }
+
+
 
         private void UpdateSignatureButton_Click(object sender, RoutedEventArgs e)
         {
@@ -306,25 +426,7 @@ namespace NDwgAutoTool
             try
             {
                 var service = new NDwgAutoTool.Services.Form3Service(AddLog);
-
-                List<string> additionalNumbers = new List<string>();
-
-                if (UseAdditionalNoteNumbersCheckBox.IsChecked == true)
-                {
-                    AddLog("Form3: additional note numbers option is ON.");
-                    additionalNumbers = AdditionalNoteNumbersWindow.ShowDialogAndGetNumbers(this);
-
-                    if (additionalNumbers.Count > 0)
-                        AddLog("Form3 additional manual note numbers -> " + string.Join(", ", additionalNumbers));
-                    else
-                        AddLog("Form3 additional manual note numbers skipped or none entered.");
-                }
-                else
-                {
-                    AddLog("Form3: additional note numbers option is OFF.");
-                }
-
-                service.CreateForm3(additionalNumbers);
+                service.CreateForm3(null);
             }
             catch (Exception ex)
             {
@@ -333,6 +435,51 @@ namespace NDwgAutoTool
             }
 
             SetStatus("Ready");
+        }
+
+
+        private void SaveNetworkPathButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string path = (NetworkRootPathTextBox.Text ?? "").Trim();
+
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    StyledMessageWindow.ShowMessage(
+                        "Network Root Path",
+                        "Please enter a path first.",
+                        this);
+                    return;
+                }
+
+                string configPath = GetNetworkRootConfigPath();
+
+                string? folder = System.IO.Path.GetDirectoryName(configPath);
+                if (!string.IsNullOrWhiteSpace(folder) && !System.IO.Directory.Exists(folder))
+                    System.IO.Directory.CreateDirectory(folder);
+
+                System.IO.File.WriteAllText(configPath, path);
+
+                var finder = new NDwgAutoTool.Services.FileFinderService();
+                finder.RefreshCache();
+
+                AddLog($"Network root path saved: {path}");
+
+                StyledMessageWindow.ShowMessage(
+                    "Network Root Path",
+                    "Path saved successfully.",
+                    this);
+            }
+            catch (Exception ex)
+            {
+                AddLog("Failed to save network root path: " + ex.Message);
+
+                StyledMessageWindow.ShowMessage(
+                    "Network Root Path Error",
+                    ex.Message,
+                    this);
+            }
         }
 
         private void ClearLogButton_Click(object sender, RoutedEventArgs e)
@@ -409,6 +556,35 @@ namespace NDwgAutoTool
 
         private async void SaveAllButton_Click(object sender, RoutedEventArgs e)
         {
+            // First confirmation
+            bool confirm1 = StyledConfirmWindow.ShowConfirm(
+                "Save All",
+                "Are you sure you want to save all open drawings?",
+                "This will save every currently open drawing document.",
+                this);
+
+            if (!confirm1)
+            {
+                AddLog("Save All: cancelled at first confirmation.");
+                return;
+            }
+
+            // Second confirmation (strong warning)
+            bool confirm2 = StyledConfirmWindow.ShowConfirm(
+                "⚠ Final Confirmation",
+                "ARE YOU REALLY SURE?!!!",
+                "This action will overwrite ALL open drawings and cannot be undone.",
+                this);
+
+            if (!confirm2)
+            {
+                AddLog("Save All: cancelled at second confirmation.");
+                return;
+            }
+
+            SetLastAction("Save All");
+            SetStatus("Working...");
+
             SetLastAction("Save All");
             SetStatus("Working...");
 
@@ -886,23 +1062,6 @@ namespace NDwgAutoTool
                 string outputFolder = service.FindForm3OutputFolder();
                 AddLog($"Create FORM 3 For All: output folder -> {outputFolder}");
 
-                List<string> additionalNumbers = new List<string>();
-
-                if (UseAdditionalNoteNumbersCheckBox.IsChecked == true)
-                {
-                    AddLog("Create FORM 3 For All: additional note numbers option is ON.");
-                    additionalNumbers = AdditionalNoteNumbersWindow.ShowDialogAndGetNumbers(this);
-
-                    if (additionalNumbers.Count > 0)
-                        AddLog("Create FORM 3 For All additional manual note numbers -> " + string.Join(", ", additionalNumbers));
-                    else
-                        AddLog("Create FORM 3 For All additional manual note numbers skipped or none entered.");
-                }
-                else
-                {
-                    AddLog("Create FORM 3 For All: additional note numbers option is OFF.");
-                }
-
                 progress = new StyledProgressWindow("Create FORM 3 For All", this);
                 progress.Show();
                 await System.Threading.Tasks.Task.Delay(50);
@@ -939,7 +1098,7 @@ namespace NDwgAutoTool
                         string fileName = service.GetDefaultOutputFileName();
                         string outputPath = System.IO.Path.Combine(outputFolder, fileName);
 
-                        service.CreateForm3ToPath(outputPath, additionalNumbers, showSuccessPopup: false);
+                        service.CreateForm3ToPath(outputPath, null, showSuccessPopup: false);
 
                         succeeded++;
                         AddLog($"Create FORM 3 For All: success -> {drawingPartNo}");
@@ -962,16 +1121,16 @@ namespace NDwgAutoTool
                 }
 
                 progress.MarkComplete("Create FORM 3 For All completed.", processed);
-                await System.Threading.Tasks.Task.Delay(250);
-                progress.Close();
 
-                BatchResultWindow.ShowResult(
+                var resultWindow = new BatchResultWindow(
                     "Create FORM 3 For All",
                     processed,
                     succeeded,
                     failed,
                     failedDrawings,
                     this);
+
+                resultWindow.ShowDialog();
             }
             catch (Exception ex)
             {
@@ -984,12 +1143,13 @@ namespace NDwgAutoTool
 
                 StyledMessageWindow.ShowMessage(
                     "Create FORM 3 For All Error",
-                    ex.Message,
+                    "Error running Create FORM 3 For All:\n\n" + ex,
                     this);
             }
 
             SetStatus("Ready");
         }
+
 
         private async void CreatePdfForAllButton_Click(object sender, RoutedEventArgs e)
         {
@@ -1640,7 +1800,72 @@ namespace NDwgAutoTool
         private void SetStatus(string status)
         {
             AddLog($"Status: {status}");
-        }        
+        }
+
+        private void ApplyCompactLayout()
+        {
+            _isCompactMode = true;
+
+            MiddlePanel.Visibility = Visibility.Collapsed;
+            RightPanel.Visibility = Visibility.Collapsed;
+
+            LeftSpacerColumn.Width = new GridLength(0);
+            MiddleColumn.Width = new GridLength(0);
+            RightSpacerColumn.Width = new GridLength(0);
+            RightColumn.Width = new GridLength(0);
+
+            LeftColumn.Width = new GridLength(300);
+
+            ToggleLayoutButton.Content = "SHOW MORE";
+
+            // 🔥 KEY FIX
+            SizeToContent = SizeToContent.Width;
+        }
+
+        private void ApplyExpandedLayout()
+        {
+            _isCompactMode = false;
+
+            MiddlePanel.Visibility = Visibility.Visible;
+            RightPanel.Visibility = Visibility.Visible;
+
+            LeftColumn.Width = new GridLength(300);
+            LeftSpacerColumn.Width = new GridLength(16);
+            MiddleColumn.Width = new GridLength(1, GridUnitType.Star);
+            RightSpacerColumn.Width = new GridLength(16);
+            RightColumn.Width = new GridLength(300);
+
+            ToggleLayoutButton.Content = "SHOW LESS";
+
+            // 🔥 KEY FIX
+            SizeToContent = SizeToContent.Manual;
+            Width = 1280;
+        }
+
+        private void ToggleLayoutButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isCompactMode)
+            {
+                if (!_showMorePasswordAccepted)
+                {
+                    if (!AskForShowMorePassword())
+                        return;
+
+                    _showMorePasswordAccepted = true;
+                }
+
+                ApplyExpandedLayout();
+            }
+            else
+            {
+                ApplyCompactLayout();
+            }
+        }
+
+        private bool AskForShowMorePassword()
+        {
+            return StyledPasswordWindow.Ask(ShowMorePassword, this);
+        }
 
         private string GetCurrentDrawingPartNo()
         {
@@ -2445,7 +2670,7 @@ namespace NDwgAutoTool
             string matchedBlockFile = blockLibraryService.FindMatchingBlockFile(projectCode, requiredCodes);
             AddLog($"Matched block file -> {matchedBlockFile}");
 
-            bool deletedOld = solidWorksService.DeleteExistingNoteBlockInArea(activeDoc);
+            bool deletedOld = solidWorksService.DeleteExistingNoteBlock(activeDoc, AddLog);
 
             if (deletedOld)
                 AddLog("Existing note block deleted.");
@@ -2552,10 +2777,14 @@ namespace NDwgAutoTool
                 throw new Exception("Active SolidWorks document is not a drawing.");
 
             var fileFinder = new FileFinderService();
-            var bomFile = fileFinder.FindBomFile();
 
+            var bomFile = fileFinder.FindBomFile();
             if (string.IsNullOrWhiteSpace(bomFile))
                 throw new Exception("BOM file not found.");
+
+            var notesFile = fileFinder.FindNotesFile();
+            if (string.IsNullOrWhiteSpace(notesFile))
+                throw new Exception("N-DWG Auto Tool notes file not found.");
 
             string drawingPartNo = GetNormalizedDrawingPartNoFromDoc(activeDoc, solidWorksService);
             AddLog($"Current drawing: {drawingPartNo}");
@@ -2568,7 +2797,17 @@ namespace NDwgAutoTool
             if (rows.Count == 0)
                 throw new Exception($"No BOM rows found for drawing {drawingPartNo}.");
 
-            var selfRow = rows.FirstOrDefault(r => PartNumberHelper.IsSelfPart(r.SubPartNo));
+            var selfRow = rows.FirstOrDefault(r =>
+                PartNumberHelper.IsSelfPart(r.SubPartNo) &&
+                !string.IsNullOrWhiteSpace(r.Nomenclature) &&
+                r.Nomenclature.Trim().Equals("H PANEL", StringComparison.OrdinalIgnoreCase));
+
+            if (selfRow == null)
+            {
+                // fallback to old logic in case some older project does not have H PANEL filled as expected
+                selfRow = rows.FirstOrDefault(r => PartNumberHelper.IsSelfPart(r.SubPartNo));
+            }
+
             if (selfRow == null)
                 throw new Exception("Self part row not found in BOM.");
 
@@ -2584,12 +2823,6 @@ namespace NDwgAutoTool
 
             AddLog($"BOM auto-generated flag rows found: {flagRows.Count}");
 
-            if (flagRows.Count == 0)
-            {
-                AddLog("No auto-generated flag rows found in BOM.");
-                return $"No flagnotes required for {drawingPartNo}.";
-            }
-
             var autoFlagCodes = flagRows
                 .Select(r => (r.Note ?? "").Trim())
                 .Where(n => !string.IsNullOrWhiteSpace(n))
@@ -2598,7 +2831,11 @@ namespace NDwgAutoTool
 
             AddLog($"Auto-generated flag codes: {string.Join(", ", autoFlagCodes)}");
 
-            // Initial note scan
+            // Leadered flagnote code from N-DWG Auto Tool: A=drawing number, B=note code
+            var notesReader = new NotesReaderService();
+            string leaderedFlagCode = notesReader.GetLeaderedFlagCode(notesFile, drawingPartNo).Trim();
+            AddLog($"Leadered flagnote code from N-DWG sheet: {leaderedFlagCode}");
+
             var notes = solidWorksService.GetAllNotesOnActiveSheet(activeDoc);
             foreach (var note in notes)
                 DrawingNoteHelper.Classify(note);
@@ -2636,13 +2873,56 @@ namespace NDwgAutoTool
                     AddLog("Self-part callout already correct.");
                 }
             }
+            // Refresh notes after self-part update so later logic sees the new text
+            notes = solidWorksService.GetAllNotesOnActiveSheet(activeDoc);
+            foreach (var note in notes)
+                DrawingNoteHelper.Classify(note);
 
-            // Delete old auto-generated flagnotes
+            var callouts = notes
+                .Where(n => n.IsCallout)
+                .ToList();
+
+            // STEP 1: Update existing leadered flagnotes inside the sheet only
+            int updatedLeaderedFlagnotes = 0;
+
+            if (!string.IsNullOrWhiteSpace(leaderedFlagCode))
+            {
+                var leaderedFlagnotes = notes
+                    .Where(n => IsLeaderedFlagnoteCandidate(n, activeDoc, selfRow.SubPartNo))
+                    .ToList();
+
+                AddLog($"Leadered flagnotes eligible for text update: {leaderedFlagnotes.Count}");
+
+                foreach (var leaderedFlag in leaderedFlagnotes)
+                {
+                    if (leaderedFlag.NoteObject == null)
+                        continue;
+
+                    string currentText = (leaderedFlag.Text ?? "").Trim();
+
+                    if (!currentText.Equals(leaderedFlagCode, StringComparison.OrdinalIgnoreCase))
+                    {
+                        solidWorksService.UpdateNoteText(leaderedFlag.NoteObject, leaderedFlagCode);
+                        AddLog($"Updated leadered flagnote '{currentText}' -> '{leaderedFlagCode}'.");
+                        updatedLeaderedFlagnotes++;
+                    }
+                }
+
+                if (updatedLeaderedFlagnotes > 0)
+                {
+                    activeDoc.GraphicsRedraw2();
+                    activeDoc.WindowRedraw();
+                    System.Threading.Thread.Sleep(60);
+                }
+            }
+
+            AddLog($"Leadered flagnotes updated from N-DWG sheet: {updatedLeaderedFlagnotes}");
+
+            // STEP 2: Delete old autogenerated no-leader flags
             var oldAutoFlags = notes
                 .Where(n =>
-                    n.IsFlagNote &&
                     n.AnnotationObject != null &&
-                    autoFlagCodes.Contains(n.FlagCode, StringComparer.OrdinalIgnoreCase))
+                    ShouldDeleteAutoGeneratedNoLeaderNote(n, activeDoc, callouts, selfRow.SubPartNo))
                 .ToList();
 
             AddLog($"Existing auto-generated flagnotes found for deletion: {oldAutoFlags.Count}");
@@ -2662,21 +2942,20 @@ namespace NDwgAutoTool
                 System.Threading.Thread.Sleep(80);
             }
 
-            // Refresh notes once after deletion and reuse this scan
+            // STEP 3: Refresh notes after deletion
             notes = solidWorksService.GetAllNotesOnActiveSheet(activeDoc);
             foreach (var note in notes)
                 DrawingNoteHelper.Classify(note);
 
-            var callouts = notes.Where(n => n.IsCallout).ToList();
+            callouts = notes.Where(n => n.IsCallout).ToList();
             AddLog($"Callouts available for new flagnotes: {callouts.Count}");
 
-            // Build lookup once for speed
             var calloutLookup = callouts
                 .Where(c => !string.IsNullOrWhiteSpace(c.BasePartNo))
                 .GroupBy(c => c.BasePartNo, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
-            // Find template from same refreshed notes
+            // STEP 4: Copy template once
             var templateFlagForCopy = notes.FirstOrDefault(n =>
                 n.IsFlagNote &&
                 n.FlagCode.Equals("SE03", StringComparison.OrdinalIgnoreCase) &&
@@ -2699,6 +2978,7 @@ namespace NDwgAutoTool
 
             AddLog("Template SE03 copied once for reuse.");
 
+            // STEP 5: Recreate autogenerated no-leader flags
             int createdCount = 0;
             int failedCount = 0;
 
@@ -2762,11 +3042,348 @@ namespace NDwgAutoTool
                 AddLog($"WARNING: Failed to create {failedCount} flagnote(s).");
 
             if (failedCount > 0)
-                return $"Flagnotes completed with warnings for {drawingPartNo}.\n\nCreated: {createdCount}\nFailed: {failedCount}";
+                return $"Flagnotes completed with warnings for {drawingPartNo}.\n\nLeadered updated: {updatedLeaderedFlagnotes}\nCreated: {createdCount}\nFailed: {failedCount}";
 
-            return $"Flagnotes created successfully for {drawingPartNo}.\n\nCreated: {createdCount}";
+            return $"Flagnotes created successfully for {drawingPartNo}.\n\nLeadered updated: {updatedLeaderedFlagnotes}\nCreated: {createdCount}";
         }
 
+        private bool ShouldDeleteAutoGeneratedNoLeaderNote(
+            NDwgAutoTool.Models.DrawingNoteInfo note,
+            SldWorks.ModelDoc2 activeDoc)
+        {
+            if (note == null)
+                return false;
+
+            string text = (note.Text ?? "").Trim();
+
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            // Keep anything with a leader
+            if (note.HasLeader)
+                return false;
+
+            // Keep characteristic notes like {4}, {5}, etc.
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^\{\d+\}$"))
+                return false;
+
+            // Keep descriptive / view labels
+            string upper = text.ToUpperInvariant();
+
+            if (upper.Contains("VIEW") ||
+                upper.Contains("SECTION") ||
+                upper.Contains("DETAIL"))
+            {
+                return false;
+            }
+
+            bool insideRealView = IsNoteInsideRealDrawingView(note, activeDoc);
+            bool insideSheet = IsNoteInsideSheetArea(note, activeDoc);
+
+            // Delete if:
+            // - note is in a real drawing view
+            // - OR note is on the sheet and inside sheet boundaries
+            // Do NOT delete notes outside the sheet
+            if (!(insideRealView || insideSheet))
+                return false;
+
+            // Delete short code-like no-leader notes
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^[A-Z0-9\/\-]{2,12}$"))
+                return true;
+
+            return false;
+        }
+
+        private bool IsNoteInsideRealDrawingView(
+            NDwgAutoTool.Models.DrawingNoteInfo note,
+            SldWorks.ModelDoc2 activeDoc)
+        {
+            if (note == null)
+                return false;
+
+            string noteViewName = (note.ViewName ?? "").Trim();
+
+            if (string.IsNullOrWhiteSpace(noteViewName))
+                return false;
+
+            try
+            {
+                var drawing = activeDoc as SldWorks.DrawingDoc;
+                if (drawing == null)
+                    return false;
+
+                var sheetView = drawing.GetFirstView();
+                if (sheetView == null)
+                    return false;
+
+                string sheetViewName = (sheetView.Name ?? "").Trim();
+
+                return !noteViewName.Equals(sheetViewName, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool IsNoteInsideSheetArea(
+            NDwgAutoTool.Models.DrawingNoteInfo note,
+            SldWorks.ModelDoc2 activeDoc)
+        {
+            if (note == null)
+                return false;
+
+            try
+            {
+                var drawing = activeDoc as SldWorks.DrawingDoc;
+                if (drawing == null)
+                    return false;
+
+                var sheetView = drawing.GetFirstView();
+                if (sheetView == null)
+                    return false;
+
+                double[] outline = (double[])sheetView.GetOutline();
+
+                if (outline == null || outline.Length < 4)
+                    return false;
+
+                double minX = Math.Min(outline[0], outline[2]);
+                double maxX = Math.Max(outline[0], outline[2]);
+                double minY = Math.Min(outline[1], outline[3]);
+                double maxY = Math.Max(outline[1], outline[3]);
+
+                return note.X >= minX && note.X <= maxX &&
+                       note.Y >= minY && note.Y <= maxY;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool IsHoleCalloutText(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            text = text.Trim();
+
+            if (text.Equals("HOLE", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return System.Text.RegularExpressions.Regex.IsMatch(
+                text,
+                @"^HOLE\s+\d+P$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+
+        private bool IsCharacteristicOnlyText(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            return System.Text.RegularExpressions.Regex.IsMatch(
+                text.Trim(),
+                @"^\{\d+\}$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+
+        private bool IsInsideSheetArea(
+            NDwgAutoTool.Models.DrawingNoteInfo note,
+            SldWorks.ModelDoc2 activeDoc)
+        {
+            if (note == null)
+                return false;
+
+            try
+            {
+                var drawing = activeDoc as SldWorks.DrawingDoc;
+                if (drawing == null)
+                    return false;
+
+                var sheetView = drawing.GetFirstView();
+                if (sheetView == null)
+                    return false;
+
+                double[] outline = (double[])sheetView.GetOutline();
+
+                if (outline == null || outline.Length < 4)
+                    return false;
+
+                double minX = Math.Min(outline[0], outline[2]);
+                double maxX = Math.Max(outline[0], outline[2]);
+                double minY = Math.Min(outline[1], outline[3]);
+                double maxY = Math.Max(outline[1], outline[3]);
+
+                return note.X >= minX && note.X <= maxX &&
+                       note.Y >= minY && note.Y <= maxY;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool IsNearAnyCallout(
+            NDwgAutoTool.Models.DrawingNoteInfo note,
+            List<NDwgAutoTool.Models.DrawingNoteInfo> callouts,
+            double tolerance = 0.035)
+        {
+            foreach (var callout in callouts)
+            {
+                double dx = note.X - callout.X;
+                double dy = note.Y - callout.Y;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+
+                if (distance <= tolerance)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private bool IsInRealView(NDwgAutoTool.Models.DrawingNoteInfo note, SldWorks.ModelDoc2 activeDoc)
+        {
+            if (note == null)
+                return false;
+
+            try
+            {
+                var drawing = activeDoc as SldWorks.DrawingDoc;
+                if (drawing == null)
+                    return false;
+
+                var sheetView = drawing.GetFirstView();
+                if (sheetView == null)
+                    return false;
+
+                string sheetViewName = (sheetView.Name ?? "").Trim();
+                string noteViewName = (note.ViewName ?? "").Trim();
+
+                if (string.IsNullOrWhiteSpace(noteViewName))
+                    return false;
+
+                return !noteViewName.Equals(sheetViewName, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool ShouldDeleteAutoGeneratedNoLeaderNote(
+            NDwgAutoTool.Models.DrawingNoteInfo note,
+            SldWorks.ModelDoc2 activeDoc,
+            List<NDwgAutoTool.Models.DrawingNoteInfo> callouts,
+            string selfPartNo)
+        {
+            if (note == null)
+                return false;
+
+            string text = (note.Text ?? "").Trim();
+
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            if (note.HasLeader)
+                return false;
+
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^\{\d+\}$"))
+                return false;
+
+            if (IsHoleCalloutText(text))
+                return false;
+
+            if (!string.IsNullOrWhiteSpace(selfPartNo) &&
+                text.StartsWith(selfPartNo, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string upper = text.ToUpperInvariant();
+
+            if (upper.Contains("VIEW") ||
+                upper.Contains("SECTION") ||
+                upper.Contains("DETAIL"))
+                return false;
+
+            bool codeLike = System.Text.RegularExpressions.Regex.IsMatch(text, @"^[A-Z0-9\/\-]{2,12}$");
+            if (!codeLike)
+                return false;
+
+            // Delete if in a real drawing view
+            if (IsInRealView(note, activeDoc))
+                return true;
+
+            // Or if on the sheet but close to a callout
+            if (IsInsideSheetArea(note, activeDoc) && IsNearAnyCallout(note, callouts))
+                return true;
+
+            // Otherwise keep it (protects title block and outside template area)
+            return false;
+        }
+
+        private bool IsLeaderedFlagnoteCandidate(
+            NDwgAutoTool.Models.DrawingNoteInfo note,
+            SldWorks.ModelDoc2 activeDoc,
+            string selfPartNo)
+        {
+            if (note == null)
+                return false;
+
+            if (note.NoteObject == null || note.AnnotationObject == null)
+                return false;
+
+            if (!note.HasLeader)
+                return false;
+
+            // Must be either:
+            // - inside a real drawing view
+            // - or on the sheet but inside sheet boundaries
+            // Not outside the sheet
+            bool insideRealView = IsInRealView(note, activeDoc);
+            bool insideSheet = IsInsideSheetArea(note, activeDoc);
+
+            if (!(insideRealView || insideSheet))
+                return false;
+
+            string text = (note.Text ?? "").Trim();
+
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            if (IsCharacteristicOnlyText(text))
+                return false;
+
+            if (IsHoleCalloutText(text))
+                return false;
+
+            if (!string.IsNullOrWhiteSpace(selfPartNo) &&
+                text.StartsWith(selfPartNo, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string upper = text.ToUpperInvariant();
+
+            if (upper.Contains("VIEW") ||
+                upper.Contains("SECTION") ||
+                upper.Contains("DETAIL"))
+                return false;
+
+            // Exclude normal callouts themselves
+            if (note.IsCallout)
+                return false;
+
+            return true;
+        }
+
+        private double DistanceBetweenNotes(
+            NDwgAutoTool.Models.DrawingNoteInfo a,
+            NDwgAutoTool.Models.DrawingNoteInfo b)
+        {
+            double dx = a.X - b.X;
+            double dy = a.Y - b.Y;
+            return Math.Sqrt(dx * dx + dy * dy);
+        }
+        
         private string GetNormalizedDrawingPartNoFromDoc(SldWorks.ModelDoc2 activeDoc, SolidWorksService solidWorksService)
         {
             if (activeDoc is null)
@@ -2830,5 +3447,28 @@ namespace NDwgAutoTool
 
             return rows;
         }
+
+        private string GetNetworkRootConfigPath()
+        {
+            return System.IO.Path.Combine(AppContext.BaseDirectory, "NetworkRootPath.txt");
+        }
+
+        private void LoadNetworkRootPathIntoUi()
+        {
+            try
+            {
+                string configPath = GetNetworkRootConfigPath();
+
+                if (System.IO.File.Exists(configPath))
+                    NetworkRootPathTextBox.Text = System.IO.File.ReadAllText(configPath).Trim();
+                else
+                    NetworkRootPathTextBox.Text = "";
+            }
+            catch (Exception ex)
+            {
+                AddLog("Failed to load network root path: " + ex.Message);
+                NetworkRootPathTextBox.Text = "";
+            }
+        }        
     }
 }

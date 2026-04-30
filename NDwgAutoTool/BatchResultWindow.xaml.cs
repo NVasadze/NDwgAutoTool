@@ -1,4 +1,6 @@
-﻿using System.Windows;
+using NDwgAutoTool.Helpers;
+using System.Windows;
+using System.Windows.Controls.Primitives;
 
 namespace NDwgAutoTool
 {
@@ -65,6 +67,18 @@ namespace NDwgAutoTool
         {
             var popup = new BatchResultWindow(title, processed, succeeded, failed, failedDrawings, owner);
             popup.ShowDialog();
+        }
+
+        private void WindowDragArea_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+                WindowMoveResizeHelper.Move(this);
+        }
+
+        private void ResizeGrip_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+                WindowMoveResizeHelper.ResizeFromBottomRight(this);
         }
     }
 }

@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using NDwgAutoTool.Helpers;
+using System.Windows;
 
 namespace NDwgAutoTool
 {
@@ -32,5 +33,11 @@ namespace NDwgAutoTool
             var popup = new StyledMessageWindow(title, message, owner);
             popup.ShowDialog();
         }
+
+        private void WindowDragArea_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+                WindowMoveResizeHelper.Move(this);
+        }        
     }
 }

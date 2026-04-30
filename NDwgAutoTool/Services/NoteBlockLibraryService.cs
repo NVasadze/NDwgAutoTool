@@ -7,6 +7,59 @@ namespace NDwgAutoTool.Services
     {
         private const string BlockFolderPath = @"L:\PROJECT\N-panel DWG-task\TOOLS\N-DWG Note block";
 
+        public List<string> GetOptionalBlockFileNames()
+        {
+            if (!Directory.Exists(BlockFolderPath))
+                throw new Exception($"Block folder not found: {BlockFolderPath}");
+
+            return Directory.GetFiles(BlockFolderPath, "*.SLDBLK", SearchOption.TopDirectoryOnly)
+                .Select(f => Path.GetFileName(f))
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name!)
+                .Where(name =>
+                    !name.StartsWith("A305_", StringComparison.OrdinalIgnoreCase) &&
+                    !name.StartsWith("ICE_", StringComparison.OrdinalIgnoreCase) &&
+                    !name.StartsWith("787_", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(name => name)
+                .ToList();
+        }
+
+
+        public string GetBlockFileByName(string blockFileName)
+        {
+            if (string.IsNullOrWhiteSpace(blockFileName))
+                throw new Exception("Block file name is empty.");
+
+            if (!Directory.Exists(BlockFolderPath))
+                throw new Exception($"Block folder not found: {BlockFolderPath}");
+
+            var match = Directory.GetFiles(BlockFolderPath, "*.SLDBLK", SearchOption.TopDirectoryOnly)
+                .FirstOrDefault(f => string.Equals(Path.GetFileName(f), blockFileName, StringComparison.OrdinalIgnoreCase));
+
+            if (string.IsNullOrWhiteSpace(match))
+                throw new Exception($"Block file not found: {blockFileName}");
+
+            return match;
+        }
+
+        //public string GetBlockFileByName(string blockFileName)
+        //{
+        //    if (string.IsNullOrWhiteSpace(blockFileName))
+        //        throw new Exception("Block file name is empty.");
+
+        //    if (!Directory.Exists(BlockFolderPath))
+        //        throw new Exception($"Block folder not found: {BlockFolderPath}");
+
+        //    var match = Directory.GetFiles(BlockFolderPath, "*.SLDBLK", SearchOption.TopDirectoryOnly)
+        //        .FirstOrDefault(f => string.Equals(Path.GetFileName(f), blockFileName, StringComparison.OrdinalIgnoreCase));
+
+        //    if (string.IsNullOrWhiteSpace(match))
+        //        throw new Exception($"Block file not found: {blockFileName}");
+
+        //    return match;
+        //}
+
+
         public string FindMatchingBlockFile(string projectCode, List<string> requiredCodes)
         {
             if (string.IsNullOrWhiteSpace(projectCode))

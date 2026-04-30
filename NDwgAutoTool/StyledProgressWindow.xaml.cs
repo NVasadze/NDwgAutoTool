@@ -1,4 +1,6 @@
 ﻿using System.Windows;
+using NDwgAutoTool.Helpers;
+
 
 namespace NDwgAutoTool
 {
@@ -53,6 +55,12 @@ namespace NDwgAutoTool
         {
             WasClosedByUser = true;
             Close();
+        }
+
+        private void WindowDragArea_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+                WindowMoveResizeHelper.Move(this);
         }
     }
 }

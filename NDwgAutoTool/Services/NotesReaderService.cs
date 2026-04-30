@@ -61,5 +61,53 @@ namespace NDwgAutoTool.Services
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
+
+        public string GetLeaderedFlagCode(string filePath, string drawingPartNo)
+        {
+            OfficeOpenXml.ExcelPackage.License.SetNonCommercialPersonal("NDwgAutoTool");
+
+            using var package = new OfficeOpenXml.ExcelPackage(new System.IO.FileInfo(filePath));
+            var worksheet = package.Workbook.Worksheets["Note,様式3作業Sheet"];
+
+            if (worksheet == null)
+                throw new Exception("Sheet 'Note,様式3作業Sheet' not found.");
+
+            string normalizedTarget = NormalizeDrawingNumber(drawingPartNo);
+
+            int lastRow = worksheet.Dimension?.End.Row ?? 0;
+
+            for (int row = 1; row <= lastRow; row++)
+            {
+                string rawA = worksheet.Cells[row, 1].Text.Trim(); // A
+                string rawB = worksheet.Cells[row, 2].Text.Trim(); // B
+
+                if (string.IsNullOrWhiteSpace(rawA))
+                    continue;
+
+                string normalizedA = NormalizeDrawingNumber(rawA);
+
+                if (normalizedA.Equals(normalizedTarget, StringComparison.OrdinalIgnoreCase))
+                    return rawB;
+            }
+
+            return "";
+        }
+
+        private string NormalizeDrawingNumber(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return "";
+
+            text = text.Trim().ToUpperInvariant();
+
+            var match = System.Text.RegularExpressions.Regex.Match(
+                text,
+                @"[A-Z]{4}\d{6}[A-Z]\d{4}");
+
+            if (match.Success)
+                return match.Value;
+
+            return text.Replace(" ", "").Replace("\r", "").Replace("\n", "");
+        }
     }
 }

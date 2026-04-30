@@ -26,6 +26,27 @@ namespace NDwgAutoTool.Dim4
             _log?.Invoke(message);
         }
 
+        private class SelectedTemplateInfo
+        {
+            public string ViewName { get; set; } = "";
+            public string Text { get; set; } = "";
+            public int CharacteristicNumber { get; set; }
+            public Annotation? Annotation { get; set; }
+            public Note? NoteObject { get; set; }
+            public double X { get; set; }
+            public double Y { get; set; }
+        }
+
+        private class NoteObjectInfo
+        {
+            public string Text { get; set; } = "";
+            public string ViewName { get; set; } = "";
+            public double X { get; set; }
+            public double Y { get; set; }
+            public Note? NoteObject { get; set; }
+            public Annotation? AnnotationObject { get; set; }
+        }
+
         public SldWorks.SldWorks? GetApplication()
         {
             try
@@ -77,7 +98,7 @@ namespace NDwgAutoTool.Dim4
             if (drawing == null)
                 return result;
 
-            View view = drawing.GetFirstView();
+            View? view = drawing.GetFirstView();
             while (view != null)
             {
                 object annObj = view.GetFirstAnnotation3();
@@ -674,6 +695,536 @@ namespace NDwgAutoTool.Dim4
             }
 
             return false;
+        }
+
+        private string NormalizeCharacteristicText(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return "";
+
+            text = text.Trim();
+
+            Match m = Regex.Match(text, @"\{(\d+)\}");
+            if (m.Success)
+                return m.Groups[1].Value;
+
+            m = Regex.Match(text, @"^\d+$");
+            if (m.Success)
+                return m.Value;
+
+            return text;
+        }
+
+        private int ExtractPlainOrBracketedCharacteristicNumber(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return -1;
+
+            text = text.Trim();
+
+            Match m = Regex.Match(text, @"\{(\d+)\}");
+            if (m.Success && int.TryParse(m.Groups[1].Value, out int boxed))
+                return boxed;
+
+            if (int.TryParse(text, out int plain))
+                return plain;
+
+            return -1;
+        }
+
+        private SelectedTemplateInfo? GetSelectedTemplateAndView(ModelDoc2 model)
+        {
+            try
+            {
+                var selMgr = model.SelectionManager as SelectionMgr;
+                if (selMgr == null)
+                    return null;
+
+                int count = selMgr.GetSelectedObjectCount2(-1);
+                if (count < 2)
+                    return null;
+
+                View? selectedView = null;
+                Annotation? selectedAnnotation = null;
+                Note? selectedNote = null;
+                string text = "";
+                double x = 0;
+                double y = 0;
+
+                for (int i = 1; i <= count; i++)
+                {
+                    int selType = selMgr.GetSelectedObjectType3(i, -1);
+
+                    if (selType == (int)swSelectType_e.swSelDRAWINGVIEWS)
+                    {
+                        selectedView = selMgr.GetSelectedObject6(i, -1) as View;
+                        continue;
+                    }
+
+                    object obj = selMgr.GetSelectedObject6(i, -1);
+                    if (obj == null)
+                        continue;
+
+                    Annotation? ann = null;
+
+                    if (obj is Annotation directAnn)
+                    {
+                        ann = directAnn;
+                    }
+                    else if (obj is Note noteObj)
+                    {
+                        selectedNote = noteObj;
+                        try { ann = noteObj.GetAnnotation(); } catch { }
+                    }
+
+                    if (ann == null)
+                        continue;
+
+                    try
+                    {
+                        if (ann.GetType() != (int)swAnnotationType_e.swNote)
+                            continue;
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        object specific = ann.GetSpecificAnnotation();
+                        Note? swNote = specific as Note;
+                        if (swNote == null)
+                            continue;
+
+                        string candidateText = swNote.GetText() ?? "";
+                        int charNo = ExtractPlainOrBracketedCharacteristicNumber(candidateText);
+
+                        if (charNo == 2 || charNo == 3)
+                        {
+                            selectedAnnotation = ann;
+                            selectedNote = swNote;
+                            text = candidateText;
+
+                            try
+                            {
+                                double[]? pos = ann.GetPosition() as double[];
+                                if (pos != null && pos.Length >= 2)
+                                {
+                                    x = pos[0];
+                                    y = pos[1];
+                                }
+                            }
+                            catch
+                            {
+                            }
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                if (selectedView == null || selectedAnnotation == null || selectedNote == null)
+                    return null;
+
+                int selectedNumber = ExtractPlainOrBracketedCharacteristicNumber(text);
+                if (selectedNumber != 2 && selectedNumber != 3)
+                    return null;
+
+                return new SelectedTemplateInfo
+                {
+                    ViewName = selectedView.Name ?? "",
+                    Text = text,
+                    CharacteristicNumber = selectedNumber,
+                    Annotation = selectedAnnotation,
+                    NoteObject = selectedNote,
+                    X = x,
+                    Y = y
+                };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private bool DeleteExistingCharacteristicNotesInView(string viewName, int characteristicNumber, Annotation? annotationToKeep)
+        {
+            ModelDoc2? model = GetActiveModel();
+            if (model == null)
+                return false;
+
+            DrawingDoc? drawing = GetActiveDrawing();
+            if (drawing == null)
+                return false;
+
+            List<Annotation> toDelete = new List<Annotation>();
+
+            View? view = drawing.GetFirstView();
+            while (view != null)
+            {
+                if (!string.Equals(view.Name ?? "", viewName, StringComparison.OrdinalIgnoreCase))
+                {
+                    view = view.GetNextView();
+                    continue;
+                }
+
+                object annObj = view.GetFirstAnnotation3();
+
+                while (annObj != null)
+                {
+                    Annotation? ann = annObj as Annotation;
+                    if (ann == null)
+                        break;
+
+                    try
+                    {
+                        if (annotationToKeep != null && object.ReferenceEquals(ann, annotationToKeep))
+                        {
+                            annObj = ann.GetNext3();
+                            continue;
+                        }
+
+                        if (ann.GetType() == (int)swAnnotationType_e.swNote)
+                        {
+                            object specific = ann.GetSpecificAnnotation();
+                            Note? swNote = specific as Note;
+
+                            if (swNote != null)
+                            {
+                                string text = swNote.GetText() ?? "";
+                                int num = ExtractPlainOrBracketedCharacteristicNumber(text);
+
+                                if (num == characteristicNumber)
+                                    toDelete.Add(ann);
+                            }
+                        }
+                    }
+                    catch
+                    {
+                    }
+
+                    try
+                    {
+                        annObj = ann.GetNext3();
+                    }
+                    catch
+                    {
+                        break;
+                    }
+                }
+
+                break;
+            }
+
+            if (toDelete.Count == 0)
+            {
+                Log($"Apply {characteristicNumber}: no existing {characteristicNumber} notes found in selected view.");
+                return false;
+            }
+
+            model.ClearSelection2(true);
+
+            int selectedCount = 0;
+            foreach (var ann in toDelete)
+            {
+                try
+                {
+                    if (ann.Select3(true, null))
+                        selectedCount++;
+                }
+                catch
+                {
+                }
+            }
+
+            if (selectedCount == 0)
+            {
+                model.ClearSelection2(true);
+                return false;
+            }
+
+            model.Extension.DeleteSelection2((int)swDeleteSelectionOptions_e.swDelete_Absorbed);
+            model.ClearSelection2(true);
+            model.GraphicsRedraw2();
+            model.WindowRedraw();
+
+            Log($"Apply {characteristicNumber}: deleted {selectedCount} existing note(s) in view '{viewName}'.");
+            return true;
+        }
+
+        private (double X, double Y) GetSelectedCharacteristicPositionForDimension(Dim4DimensionInfo dim)
+        {
+            string dimText = RemoveRefSuffix(dim.DisplayText ?? "").Trim();
+            int len = dimText.Length;
+
+            double xOffset;
+
+            if (len <= 1)
+                xOffset = 0.0085;
+            else if (len == 2)
+                xOffset = 0.0095;
+            else if (len == 3)
+                xOffset = 0.0105;
+            else if (len == 4)
+                xOffset = 0.0115;
+            else
+                xOffset = 0.0125 + (len - 5) * 0.0004;
+
+            double yOffset = 0.0070;
+
+            return (dim.X - xOffset, dim.Y + yOffset);
+        }
+
+        private List<NoteObjectInfo> GetAllNoteObjectsInDrawing()
+        {
+            List<NoteObjectInfo> result = new List<NoteObjectInfo>();
+
+            DrawingDoc? drawing = GetActiveDrawing();
+            if (drawing == null)
+                return result;
+
+            View? view = drawing.GetFirstView();
+            while (view != null)
+            {
+                object annObj = view.GetFirstAnnotation3();
+
+                while (annObj != null)
+                {
+                    Annotation? ann = annObj as Annotation;
+                    if (ann == null)
+                        break;
+
+                    try
+                    {
+                        if (ann.GetType() == (int)swAnnotationType_e.swNote)
+                        {
+                            object specific = ann.GetSpecificAnnotation();
+                            Note? swNote = specific as Note;
+
+                            if (swNote != null)
+                            {
+                                string text = swNote.GetText() ?? "";
+                                double x = 0;
+                                double y = 0;
+
+                                try
+                                {
+                                    double[]? pos = ann.GetPosition() as double[];
+                                    if (pos != null && pos.Length >= 2)
+                                    {
+                                        x = pos[0];
+                                        y = pos[1];
+                                    }
+                                }
+                                catch
+                                {
+                                }
+
+                                result.Add(new NoteObjectInfo
+                                {
+                                    Text = text,
+                                    ViewName = view.Name ?? "",
+                                    X = x,
+                                    Y = y,
+                                    NoteObject = swNote,
+                                    AnnotationObject = ann
+                                });
+                            }
+                        }
+                    }
+                    catch
+                    {
+                    }
+
+                    try
+                    {
+                        annObj = ann.GetNext3();
+                    }
+                    catch
+                    {
+                        break;
+                    }
+                }
+
+                view = view.GetNextView();
+            }
+
+            return result;
+        }
+
+        private bool PasteCopiedSelectedCharacteristicInView(
+                    ModelDoc2 model,
+                    double newX,
+                    double newY,
+                    string targetViewName)
+        {
+            var beforeNotes = GetAllNoteObjectsInDrawing();
+            int beforeCount = beforeNotes.Count;
+
+            model.ClearSelection2(true);
+
+            if (!string.IsNullOrWhiteSpace(targetViewName))
+            {
+                model.Extension.SelectByID2(
+                    targetViewName,
+                    "DRAWINGVIEW",
+                    0, 0, 0,
+                    false,
+                    0,
+                    null,
+                    0);
+            }
+
+            model.Paste();
+
+            NoteObjectInfo? pasted = null;
+
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                System.Threading.Thread.Sleep(80);
+
+                var afterNotes = GetAllNoteObjectsInDrawing();
+
+                if (afterNotes.Count <= beforeCount)
+                    continue;
+
+                pasted = afterNotes
+                    .Where(a =>
+                        !beforeNotes.Any(b =>
+                            string.Equals(a.Text, b.Text, StringComparison.OrdinalIgnoreCase) &&
+                            Math.Abs(a.X - b.X) < 0.000001 &&
+                            Math.Abs(a.Y - b.Y) < 0.000001 &&
+                            string.Equals(a.ViewName, b.ViewName, StringComparison.OrdinalIgnoreCase)))
+                    .OrderByDescending(n => n.X + n.Y)
+                    .FirstOrDefault();
+
+                if (pasted != null)
+                    break;
+            }
+
+            if (pasted == null || pasted.AnnotationObject == null)
+                return false;
+
+            try
+            {
+                pasted.AnnotationObject.SetPosition(newX, newY, 0);
+
+                try
+                {
+                    pasted.AnnotationObject.SetLeader3(
+                        (int)swLeaderStyle_e.swNO_LEADER,
+                        0,
+                        false,
+                        false,
+                        false,
+                        false);
+                }
+                catch
+                {
+                }
+
+                model.ClearSelection2(true);
+                model.GraphicsRedraw2();
+                model.WindowRedraw();
+
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public string ApplySelectedCharacteristicToView()
+        {
+            DrawingDoc? drawing = GetActiveDrawing();
+            if (drawing == null)
+                return "No active drawing.";
+
+            ModelDoc2? model = GetActiveModel();
+            if (model == null)
+                return "No active drawing model.";
+
+            SelectedTemplateInfo? selected = GetSelectedTemplateAndView(model);
+            if (selected == null)
+                return "Please select exactly one drawing view and one boxed 2 or 3 note inside that view.";
+
+            int characteristicNumber = selected.CharacteristicNumber;
+            string targetViewName = selected.ViewName;
+
+            if (string.IsNullOrWhiteSpace(targetViewName))
+                return "Selected view is invalid.";
+
+            if (selected.Annotation == null)
+                return "Selected note annotation is invalid.";
+
+            Log($"Apply {characteristicNumber}: selected view -> {targetViewName}");
+            Log($"Apply {characteristicNumber}: selected template text -> {selected.Text}");
+
+            // Delete old same-number notes in the view, but keep the selected template
+            DeleteExistingCharacteristicNotesInView(targetViewName, characteristicNumber, selected.Annotation);
+
+            model.ClearSelection2(true);
+
+            bool selectedTemplate = selected.Annotation.Select3(false, null);
+            if (!selectedTemplate)
+                return "Failed to select the boxed note template.";
+
+            model.EditCopy();
+            model.ClearSelection2(true);
+
+            List<Dim4DimensionInfo> dims = GetDimensionsInDrawing()
+                .Where(d =>
+                    string.Equals(d.ViewName, targetViewName, StringComparison.OrdinalIgnoreCase) &&
+                    !d.IsRef)
+                .ToList();
+
+            if (dims.Count == 0)
+                return $"No dimensions found in selected view '{targetViewName}'.";
+
+            int created = 0;
+            int failed = 0;
+
+            foreach (Dim4DimensionInfo dim in dims)
+            {
+                try
+                {
+                    var pos = GetSelectedCharacteristicPositionForDimension(dim);
+
+                    bool ok = PasteCopiedSelectedCharacteristicInView(
+                        model,
+                        pos.X,
+                        pos.Y,
+                        targetViewName);
+
+                    if (ok)
+                    {
+                        created++;
+                        Log($"Apply {characteristicNumber}: created near dimension '{dim.FullName}' in view '{targetViewName}'.");
+                    }
+                    else
+                    {
+                        failed++;
+                        Log($"Apply {characteristicNumber}: failed near dimension '{dim.FullName}'.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Log($"Apply {characteristicNumber}: failed -> {ex.Message}");
+                }
+            }
+
+            model.ClearSelection2(true);
+            model.GraphicsRedraw2();
+            model.WindowRedraw();
+
+            if (failed == 0)
+                return $"Applied selected boxed {characteristicNumber} to {created} dimension(s) in view '{targetViewName}'.";
+
+            return $"Applied selected boxed {characteristicNumber} to {created} dimension(s) in view '{targetViewName}'. Failed: {failed}.";
         }
     }
 }

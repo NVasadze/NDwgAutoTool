@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using NDwgAutoTool.Helpers;
+using System.Windows;
 
 namespace NDwgAutoTool
 {

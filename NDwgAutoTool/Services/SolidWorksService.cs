@@ -372,17 +372,23 @@ namespace NDwgAutoTool.Services
             if (!File.Exists(blockPath))
                 throw new Exception($"Block file not found: {blockPath}");
 
+            var drawing = model as SldWorksInterop.DrawingDoc;
+            if (drawing == null)
+                throw new Exception("Active document is not a drawing.");
+
             var sketchMgr = model.SketchManager as SldWorksInterop.SketchManager;
             if (sketchMgr == null)
                 throw new Exception("Could not get SketchManager.");
 
-            model.ClearSelection2(true);
+            // Force SolidWorks out of any active drawing view and back to the sheet
+            drawing.ActivateView("");
+            drawing.EditSheet();
 
+            model.ClearSelection2(true);
             model.GraphicsRedraw2();
             model.WindowRedraw();
             System.Threading.Thread.Sleep(150);
 
-            // THIS WORKS EVEN IF IT RETURNS NULL
             sketchMgr.MakeSketchBlockFromFile(
                 null,
                 blockPath,
@@ -391,32 +397,51 @@ namespace NDwgAutoTool.Services
                 0.0);
 
             model.ClearSelection2(true);
-
             model.GraphicsRedraw2();
             model.WindowRedraw();
             System.Threading.Thread.Sleep(200);
         }
 
-        public bool DeleteExistingNoteBlockInArea(SldWorksInterop.ModelDoc2 model)
+        public bool DeleteExistingNoteBlock(SldWorks.ModelDoc2 model, Action<string>? log = null)
         {
             if (model == null)
                 throw new Exception("Model is null.");
 
+            var drawing = model as SldWorksInterop.DrawingDoc;
+            if (drawing == null)
+                throw new Exception("Active document is not a drawing.");
+
+            drawing.ActivateView("");
+            drawing.EditSheet();
             model.ClearSelection2(true);
 
-            // NOTE block lives near origin and extends to the right/up from 0,0.
-            // These bounds are intentionally a bit generous.
-            bool boxSelected = model.Extension.SketchBoxSelect(
-                0.180000,  // X1
-                0.060000,  // Y1
-                0.000000,  // Z1
-                -0.010000, // X2
-                -0.010000, // Y2
-                0.000000   // Z2
+            bool selected = model.Extension.SketchBoxSelect(
+                0.180000,
+                0.060000,
+                0.000000,
+                -0.010000,
+                -0.010000,
+                0.000000
             );
 
-            if (!boxSelected)
+            if (!selected)
             {
+                log?.Invoke("No existing note block found in note area.");
+                model.ClearSelection2(true);
+                return false;
+            }
+
+            var selMgr = model.SelectionManager;
+            if (selMgr == null)
+            {
+                model.ClearSelection2(true);
+                return false;
+            }
+
+            int count = selMgr.GetSelectedObjectCount2(-1);
+            if (count == 0)
+            {
+                log?.Invoke("No existing note block found in note area.");
                 model.ClearSelection2(true);
                 return false;
             }
@@ -427,6 +452,11 @@ namespace NDwgAutoTool.Services
             model.ClearSelection2(true);
             model.GraphicsRedraw2();
             model.WindowRedraw();
+
+            if (deleted)
+                log?.Invoke("Existing note block deleted.");
+            else
+                log?.Invoke("Block objects were selected, but deletion failed.");
 
             return deleted;
         }
